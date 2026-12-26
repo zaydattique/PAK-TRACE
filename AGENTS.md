@@ -43,7 +43,7 @@ PAK-TRACE is Dua Fatima's academic Advance Database Management project at DHA Su
 - The app login cannot UPDATE or DELETE audit_events or evidence_custody_events. It has DELETE only on the concurrency probe table for cleanup.
 - The case_registry is separate from the cases table and detects a missing case row while its registry row survives. It is co-located on the owner city node and cannot detect total loss of that entire database.
 - Logical replication is intentionally limited to reference_catalog. Case fragments, people, evidence, assignments, custody and notes remain locally owned and are not replicated.
-- Phase 2 automated verification passed on commit 73c319182f084fce4eb55217feb8c3a70e1afc80 (GitHub Actions run 301): 39 backend tests against three independent PostgreSQL 16 clusters and frontend TypeScript/production build. Re-run the full workflow after any subsequent code change; do not reuse this pass for a newer head.
+- Phase 2 automated verification passed on commit bbe3b622a93495877beab1e7e401e241c5025e0d (GitHub Actions run 312): 39 backend tests against three independent PostgreSQL 16 clusters and frontend TypeScript/production build. Re-run the full workflow after any subsequent code change; do not reuse this pass for a newer head.
 - Automated integration tests simulate database connection refusal and 2PC recovery from a surviving participant. They do not replace manual browser/device testing or a full production network-partition exercise.
 - No end-to-end live VPS deployment, HTTPS validation, unrelated-site regression, manual physical-device/browser review or multi-device presentation verification has been completed. These are Phase 3 requirements.
 
