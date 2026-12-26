@@ -44,31 +44,33 @@ def configure_node_fdw(admin_conn, local_app_user: str, remote_urls: dict[str, s
                 sql.Literal(remote["dbname"]),
             )
         )
-        admin_conn.execute(
-            sql.SQL("grant usage on foreign server {} to {}").format(
-                sql.Identifier(server), sql.Identifier(local_app_user)
+        admin_user = admin_conn.execute("select current_user").fetchone()[0]
+        for mapping_user in {local_app_user, admin_user}:
+            admin_conn.execute(
+                sql.SQL("grant usage on foreign server {} to {}").format(
+                    sql.Identifier(server), sql.Identifier(mapping_user)
+                )
             )
-        )
-        admin_conn.execute(
-            sql.SQL(
-                "create user mapping if not exists for {} server {} options (user {}, password {})"
-            ).format(
-                sql.Identifier(local_app_user),
-                sql.Identifier(server),
-                sql.Literal(remote["user"]),
-                sql.Literal(remote["password"]),
+            admin_conn.execute(
+                sql.SQL(
+                    "create user mapping if not exists for {} server {} options (user {}, password {})"
+                ).format(
+                    sql.Identifier(mapping_user),
+                    sql.Identifier(server),
+                    sql.Literal(remote["user"]),
+                    sql.Literal(remote["password"]),
+                )
             )
-        )
-        admin_conn.execute(
-            sql.SQL(
-                "alter user mapping for {} server {} options (set user {}, set password {})"
-            ).format(
-                sql.Identifier(local_app_user),
-                sql.Identifier(server),
-                sql.Literal(remote["user"]),
-                sql.Literal(remote["password"]),
+            admin_conn.execute(
+                sql.SQL(
+                    "alter user mapping for {} server {} options (set user {}, set password {})"
+                ).format(
+                    sql.Identifier(mapping_user),
+                    sql.Identifier(server),
+                    sql.Literal(remote["user"]),
+                    sql.Literal(remote["password"]),
+                )
             )
-        )
         admin_conn.execute(sql.SQL("drop schema if exists {} cascade").format(sql.Identifier(schema)))
         admin_conn.execute(
             sql.SQL("create schema {} authorization {}").format(
