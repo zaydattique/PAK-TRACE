@@ -90,3 +90,13 @@ Do not edit historical entries to make old work appear more complete. Append a c
 - Not verified: no pytest, TypeScript compiler, Vite production build, PostgreSQL migration, seed command, 2PC integration/crash test, FDW/replication test or browser session was executed. CI status returned no recorded checks.
 - Host impact: none. No VPS access was used and no remote database, service, Nginx or website was changed.
 - Code/documentation head before this history entry: c9f96755dc2d68698f144b08099766f035ef55aa.
+
+
+### 2026-12-26 | Phase 2 complete
+
+- Implemented: city-bound authentication; admin-managed investigator/reviewer accounts; case, people, evidence, custody, assignment, notes and audit workflows; live partial-result directories; checksum migrations 001–007; least-privilege app logins; postgres_fdw mappings and source-attributed queries; Lahore reference-catalog publication with Karachi/Islamabad subscriptions; replication sender/slot/worker and data checks; case-registry fragmentation completeness and derived-parent checks; two-session MVCC/row-lock demonstration; participant-journal 2PC commit/rollback and recovery; deterministic fictional seed data; administrator Database Lab.
+- Security/reproducibility refinements: direct bcrypt hashing with a 72-byte validation limit; removed passlib; upgraded Vite to 6.4.6; committed frontend/package-lock.json; test and CI setup uses three independent PostgreSQL 16 clusters.
+- Verification: GitHub Actions run 247 passed on tested code commit 7c260b37499efe78604b08665bcca72760093aa8. Backend suite: 37 passed, 1 non-blocking Starlette/AnyIO deprecation warning. Frontend TypeScript check and Vite production build passed. CI provisioned roles, applied all migrations, configured FDW and logical replication, and ran the database integration suite.
+- Issues found and fixed during verification: backend provisioning import path, psycopg connection bulk execution, overview JSX fragment nesting, explicit React form event types, test email domain validation and Pydantic field-validator import.
+- PR: #1 remains open and draft on implementation/core. No merge performed.
+- Host impact: none. No VPS commands, live migrations, Nginx edits or unrelated website changes were made. Manual browser/device review, HTTPS deployment and multi-device capacity testing remain Phase 3.
