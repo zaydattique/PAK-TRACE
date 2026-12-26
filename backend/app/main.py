@@ -43,24 +43,67 @@ def log_event(conn, actor, action, entity_type, entity_id, detail=""):
 
 @app.get("/api/health")
 def health():
-    nodes=[]
+    nodes = []
     for city in CITIES:
         try:
             with connection(city) as conn:
-                row=conn.execute("select current_database() as database, current_setting('server_version') as version, now() as checked_at").fetchone()
-                nodes.append({"city":city,"status":"online","database":row["database"],"version":row["version"],"checked_at":row["checked_at"].isoformat()})
+                row = conn.execute(
+                    "select current_database() as database, current_setting('server_version') as version, now() as checked_at"
+                ).fetchone()
+                nodes.append({
+                    "city": city,
+                    "status": "online",
+                    "database": row["database"],
+                    "version": row["version"],
+                    "checked_at": row["checked_at"].isoformat(),
+                })
         except Exception as exc:
-            nodes.append({"city":city,"status":"offline","error":str(exc).splitlines()[0][:160]})
-    return {"status":"online" if all(n["status"]=="online" for n in nodes) else "degraded","nodes":nodes}
+            nodes.append({
+                "city": city,
+                "status": "offline",
+                "error": type(exc).__name__,
+            })
+    return {
+        "status": "online" if all(n["status"] == "online" for n in nodes) else "degraded",
+        "nodes": nodes,
+    }
+
 
 @app.post("/api/auth/login")
 def login(data: Login):
+    unavailable = []
     for city in CITIES:
-        with connection(city) as conn:
-            user=conn.execute("select id,name,email,role,active,password_hash from app_users where lower(email)=lower(%s)",(data.email,)).fetchone()
-            if user and user["active"] and verify_password(data.password,user["password_hash"]):
-                return {"access_token":issue_token(user),"token_type":"bearer","user":{"id":user["id"],"name":user["name"],"email":user["email"],"role":user["role"],"city":city}}
-    raise HTTPException(401,"Email or password is incorrect")
+        try:
+            with connection(city) as conn:
+                user = conn.execute(
+                    "select id,name,email,role,active,password_hash from app_users where lower(email)=lower(%s)",
+                    (data.email,),
+                ).fetchone()
+        except Exception:
+            unavailable.append(city)
+            continue
+        if user and user["active"] and verify_password(data.password, user["password_hash"]):
+            public_user = {
+                "id": user["id"],
+                "name": user["name"],
+                "email": user["email"],
+                "role": user["role"],
+                "city": city,
+            }
+            return {
+                "access_token": issue_token(user, city),
+                "token_type": "bearer",
+                "user": public_user,
+            }
+    if len(unavailable) == len(CITIES):
+        raise HTTPException(503, "All account nodes are temporarily unavailable.")
+    if unavailable:
+        raise HTTPException(503, {
+            "message": "Account verification is incomplete because a city node is unavailable.",
+            "available_nodes": [city for city in CITIES if city not in unavailable],
+        })
+    raise HTTPException(401, "Email or password is incorrect")
+
 
 @app.get("/api/auth/me")
 def me(user=Depends(current_user)):
