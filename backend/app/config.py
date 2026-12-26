@@ -21,5 +21,9 @@ settings = Settings(databases={
 })
 if len(settings.secret_key) < 32:
     raise RuntimeError("SECRET_KEY must contain at least 32 characters")
-if any(not value for value in settings.databases.values()):
-    raise RuntimeError("All three city database URLs must be configured")
+if settings.token_minutes < 1 or settings.token_minutes > 1440:
+    raise RuntimeError("ACCESS_TOKEN_MINUTES must be between 1 and 1440")
+if not settings.cors_origins or "*" in settings.cors_origins:
+    raise RuntimeError("CORS_ORIGINS must list explicit trusted origins")
+if any(not value.startswith(("postgresql://", "postgres://")) for value in settings.databases.values()):
+    raise RuntimeError("All three city database URLs must use PostgreSQL connection URLs")
