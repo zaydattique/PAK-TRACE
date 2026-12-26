@@ -665,7 +665,7 @@ def two_phase_commit(data: DistributedWrite, user=Depends(require_roles("admin")
 
 @app.get("/api/distributed/transactions")
 def distributed_transactions(user=Depends(require_roles("admin"))):
-    items = []
+    grouped = {}
     unavailable = []
     for node in CITIES:
         try:
@@ -678,19 +678,40 @@ def distributed_transactions(user=Depends(require_roles("admin"))):
                     order by created_at desc limit 100
                     """
                 ).fetchall()
-                items.extend([
-                    {
+                for row in rows:
+                    grouped.setdefault(row["gid"], []).append({
                         **row,
+                        "source_node": node,
                         "created_at": row["created_at"].isoformat(),
                         "updated_at": row["updated_at"].isoformat(),
-                    }
-                    for row in rows
-                ])
+                    })
         except Exception:
             unavailable.append(node)
-    unique = {row["gid"]: row for row in items}
-    ordered = sorted(unique.values(), key=lambda row: row["created_at"], reverse=True)
-    return {"items": ordered, "complete": not unavailable, "unavailable_nodes": unavailable}
+
+    items = []
+    for gid, rows in grouped.items():
+        participants = list(rows[0]["participants"])
+        decisions = {row["decision"] for row in rows}
+        if "commit" in decisions and "rollback" in decisions:
+            decision = "conflict"
+            state = "in_doubt"
+        elif "commit" in decisions:
+            decision = "commit"
+            state = "committed" if len({row["source_node"] for row in rows}) == len(participants) and all(row["state"] == "committed" for row in rows) else "in_doubt"
+        elif "rollback" in decisions:
+            decision = "rollback"
+            state = "rolled_back" if len({row["source_node"] for row in rows}) == len(participants) and all(row["state"] == "rolled_back" for row in rows) else "in_doubt"
+        else:
+            decision = "preparing"
+            state = "preparing" if len({row["source_node"] for row in rows}) == len(participants) and all(row["state"] == "preparing" for row in rows) else "in_doubt"
+        items.append({
+            **rows[0],
+            "decision": decision,
+            "state": state,
+            "journal_nodes": sorted({row["source_node"] for row in rows}),
+        })
+    items.sort(key=lambda row: row["created_at"], reverse=True)
+    return {"items": items[:100], "complete": not unavailable, "unavailable_nodes": unavailable}
 
 
 @app.get("/api/distributed/prepared")
