@@ -126,6 +126,59 @@ def login(data: Login):
 def me(user=Depends(current_user)):
     return user
 
+@app.get("/api/users")
+def list_users(user=Depends(require_roles("admin"))):
+    items = []
+    unavailable = []
+    for node in CITIES:
+        try:
+            with connection(node) as conn:
+                rows = conn.execute(
+                    "select id, name, email, role, active, created_at from app_users order by created_at"
+                ).fetchall()
+                items.extend([
+                    {**row, "city": node, "created_at": row["created_at"].isoformat()}
+                    for row in rows
+                ])
+        except Exception:
+            unavailable.append(node)
+    return {"items": items, "complete": not unavailable, "unavailable_nodes": unavailable}
+
+
+@app.post("/api/users", status_code=201)
+def create_user(data: UserCreate, user=Depends(require_roles("admin"))):
+    if data.city not in CITIES:
+        raise HTTPException(400, "Select a valid city node")
+    email = str(data.email).lower()
+    unavailable = []
+    for node in CITIES:
+        try:
+            with connection(node) as conn:
+                exists = conn.execute(
+                    "select 1 from app_users where lower(email)=lower(%s)",
+                    (email,),
+                ).fetchone()
+                if exists:
+                    raise HTTPException(409, "An account with this email already exists")
+        except HTTPException:
+            raise
+        except Exception:
+            unavailable.append(node)
+    if unavailable:
+        raise HTTPException(503, {"message": "Account uniqueness could not be verified across every city node.", "unavailable_nodes": unavailable})
+    with connection(data.city) as conn:
+        row = conn.execute(
+            """
+            insert into app_users(name,email,password_hash,role)
+            values(%s,%s,%s,%s)
+            returning id,name,email,role,active,created_at
+            """,
+            (data.name.strip(), email, hash_password(data.password), data.role),
+        ).fetchone()
+        log_event(conn, user, "user.created", "user", row["id"], f"{email}; role={data.role}; city={data.city}")
+    return {**row, "city": data.city, "created_at": row["created_at"].isoformat()}
+
+
 @app.get("/api/dashboard")
 def dashboard(user=Depends(current_user)):
     totals = {"cases": 0, "open": 0, "evidence": 0, "people": 0}
