@@ -661,22 +661,22 @@ def fdw_query(
     if city and city not in CITIES:
         raise HTTPException(400, "Unknown city")
     coordinator = None
-    coordinator_conn = None
     for candidate in CITIES:
         try:
-            coordinator_conn = connection(candidate)
+            with connection(candidate) as probe:
+                probe.execute("select 1")
             coordinator = candidate
             break
         except Exception:
             continue
-    if coordinator is None or coordinator_conn is None:
+    if coordinator is None:
         raise HTTPException(503, "No city node is available to coordinate the FDW query")
 
     selected = [city] if city else list(CITIES)
     items = []
     unavailable = []
     try:
-        with coordinator_conn as conn:
+        with connection(coordinator) as conn:
             conn.execute("set statement_timeout = '7000ms'")
             for source in selected:
                 schema = "public" if source == coordinator else f"fdw_{source}"
