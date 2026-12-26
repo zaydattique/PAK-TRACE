@@ -82,3 +82,11 @@ Do not edit historical entries to make old work appear more complete. Append a c
 - Verification: inspected the updated repository files and confirmed the branch still targets PR #1. No code execution or integration verification was available through the repository connector.
 - Not verified: pytest, frontend TypeScript/build, SQL migration execution, live seed run, real three-node 2PC failure/recovery, FDW, replication apply/lag, and browser/mobile flows.
 - Host impact: none. No VPS commands or database writes were performed.
+
+### 2026-12-26 | Phase 2 verification and database-lab refinements
+
+- Changed: added a dedicated administrator Database Lab with 2PC execution, coordinator journal visibility, prepared-transaction inspection/recovery and replication catalog status; added deterministic fictional seed data behind an explicit opt-in flag; added observed-row fragmentation checks and a documented scope limitation; made replication/prepared-transaction catalog reads report unavailable nodes; removed ongoing writes to the legacy custody table after adding a one-time backfill migration; updated global directories, case custody timeline and error states; refreshed API and operator documentation.
+- Verification: checked the current branch files and PR metadata after the changes. The PR remained open and draft; branch comparison showed 0 commits behind main at the last comparison.
+- Not verified: no pytest, TypeScript compiler, Vite production build, PostgreSQL migration, seed command, 2PC integration/crash test, FDW/replication test or browser session was executed. CI status returned no recorded checks.
+- Host impact: none. No VPS access was used and no remote database, service, Nginx or website was changed.
+- Code/documentation head before this history entry: c9f96755dc2d68698f144b08099766f035ef55aa.
