@@ -1,6 +1,6 @@
 # Phase 2 Implementation Status
 
-<badge>Phase 2 complete</badge>
+**Status: Phase 2 complete**
 
 **Branch:** implementation/core  
 **Pull request:** #1 (open, draft, mergeable)  
