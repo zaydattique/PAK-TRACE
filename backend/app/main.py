@@ -4,7 +4,7 @@ from fastapi import FastAPI, Depends, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, EmailStr
 from .config import settings
-from .db import CITIES, connection
+from .db import CITIES, connection, prepared_transaction_command
 from .security import current_user, require_roles, verify_password, issue_token
 
 app = FastAPI(title=settings.app_name, version="1.0.0")
@@ -179,35 +179,117 @@ class DistributedWrite(BaseModel):
 
 @app.post("/api/distributed/two-phase-commit")
 def two_phase_commit(data: DistributedWrite, user=Depends(require_roles("admin"))):
-    participants=list(dict.fromkeys(data.participants))
-    if len(participants)<2 or any(node not in CITIES for node in participants):
-        raise HTTPException(400,"Choose at least two valid city nodes")
-    gid="pt_"+uuid4().hex
-    prepared=[]
+    import psycopg
+    from psycopg import sql
+
+    participants = list(dict.fromkeys(data.participants))
+    if len(participants) < 2 or any(node not in CITIES for node in participants):
+        raise HTTPException(400, "Choose at least two valid city nodes")
+
+    gid = "pt_" + uuid4().hex
+    coordinator = participants[0]
+    prepared = []
+    with connection(coordinator) as conn:
+        conn.execute(
+            """
+            insert into distributed_transactions
+                (gid, coordinator, participants, decision, state, created_by)
+            values (%s, %s, %s, 'preparing', 'preparing', %s)
+            """,
+            (gid, coordinator, participants, user["id"]),
+        )
+
     try:
-        import psycopg
         for node in participants:
-            conn=psycopg.connect(settings.databases[node],autocommit=True)
-            try:
+            participant_gid = f"{gid}_{node}"
+            with psycopg.connect(settings.databases[node], autocommit=True) as conn:
                 conn.execute("begin")
-                conn.execute("insert into distributed_records(gid,label,value,coordinator,created_by) values(%s,%s,%s,%s,%s)",(gid,data.label,data.value,node,user["id"]))
-                conn.execute("prepare transaction %s",(gid+"_"+node,))
+                conn.execute(
+                    """
+                    insert into distributed_records
+                        (gid, label, value, coordinator, created_by)
+                    values (%s, %s, %s, %s, %s)
+                    """,
+                    (gid, data.label, data.value, coordinator, user["id"]),
+                )
+                conn.execute(
+                    sql.SQL("PREPARE TRANSACTION {}").format(sql.Literal(participant_gid))
+                )
                 prepared.append(node)
-            finally:
-                conn.close()
-        for node in prepared:
-            with connection(node) as conn:
-                conn.execute("commit prepared %s",(gid+"_"+node,))
-        return {"gid":gid,"decision":"committed","participants":participants}
     except Exception as exc:
-        unresolved=[]
+        with connection(coordinator) as conn:
+            conn.execute(
+                """
+                update distributed_transactions
+                set decision='rollback', state='in_doubt', updated_at=now()
+                where gid=%s
+                """,
+                (gid,),
+            )
+        unresolved = []
         for node in prepared:
             try:
-                with connection(node) as conn:
-                    conn.execute("rollback prepared %s",(gid+"_"+node,))
+                prepared_transaction_command(node, "ROLLBACK PREPARED", f"{gid}_{node}")
             except Exception:
                 unresolved.append(node)
-        raise HTTPException(503,{"message":"Distributed transaction needs recovery review","gid":gid,"prepared":prepared,"unresolved":unresolved,"cause":str(exc).splitlines()[0][:180]})
+        with connection(coordinator) as conn:
+            conn.execute(
+                "update distributed_transactions set state=%s, updated_at=now() where gid=%s",
+                ("in_doubt" if unresolved else "rolled_back", gid),
+            )
+        raise HTTPException(
+            503,
+            {
+                "message": "Prepare failed; the durable decision is rollback.",
+                "gid": gid,
+                "prepared": prepared,
+                "unresolved": unresolved,
+                "recovery_coordinator": coordinator,
+            },
+        ) from exc
+
+    with connection(coordinator) as conn:
+        conn.execute(
+            """
+            update distributed_transactions
+            set decision='commit', state='in_doubt', updated_at=now()
+            where gid=%s
+            """,
+            (gid,),
+        )
+
+    unresolved = []
+    for node in prepared:
+        try:
+            prepared_transaction_command(node, "COMMIT PREPARED", f"{gid}_{node}")
+        except Exception:
+            unresolved.append(node)
+
+    with connection(coordinator) as conn:
+        if unresolved:
+            conn.execute(
+                "update distributed_transactions set state='in_doubt', updated_at=now() where gid=%s",
+                (gid,),
+            )
+        else:
+            conn.execute(
+                "update distributed_transactions set state='committed', updated_at=now() where gid=%s",
+                (gid,),
+            )
+
+    if unresolved:
+        raise HTTPException(
+            503,
+            {
+                "message": "Commit decision is durable; unresolved participants require recovery.",
+                "gid": gid,
+                "decision": "commit",
+                "unresolved": unresolved,
+                "recovery_coordinator": coordinator,
+            },
+        )
+    return {"gid": gid, "decision": "commit", "state": "committed", "participants": participants}
+
 
 @app.get("/api/distributed/prepared")
 def prepared_transactions(user=Depends(require_roles("admin"))):
@@ -222,17 +304,68 @@ def prepared_transactions(user=Depends(require_roles("admin"))):
     return result
 
 @app.post("/api/distributed/recover")
-def recover_prepared(city:str,gid:str,decision:str,user=Depends(require_roles("admin"))):
-    if city not in CITIES or decision not in ("commit","rollback"):
-        raise HTTPException(400,"Invalid city or recovery decision")
-    if not gid.startswith("pt_") or len(gid)>100:
-        raise HTTPException(400,"Invalid transaction identifier")
+def recover_prepared(city: str, gid: str, decision: str, user=Depends(require_roles("admin"))):
+    if city not in CITIES or decision not in ("commit", "rollback"):
+        raise HTTPException(400, "Invalid coordinator or recovery decision")
+    if not gid.startswith("pt_") or len(gid) > 40 or not gid[3:].isalnum():
+        raise HTTPException(400, "Invalid transaction identifier")
+
     with connection(city) as conn:
-        exists=conn.execute("select gid from pg_prepared_xacts where gid=%s and database=current_database()",(gid,)).fetchone()
-        if not exists: raise HTTPException(404,"Prepared transaction not found")
-        conn.execute(("commit prepared " if decision=="commit" else "rollback prepared ")+"%s",(gid,))
-        conn.execute("insert into audit_events(actor_id,actor_name,action,entity_type,entity_id,detail) values(%s,%s,%s,'distributed_transaction',%s,%s)",(user["id"],user["name"],"transaction."+decision,gid,city))
-    return {"success":True,"gid":gid,"city":city,"decision":decision}
+        journal = conn.execute(
+            """
+            select gid, coordinator, participants, decision, state
+            from distributed_transactions where gid=%s
+            """,
+            (gid,),
+        ).fetchone()
+        if not journal:
+            raise HTTPException(404, "Transaction coordinator record not found")
+        if journal["coordinator"] != city:
+            raise HTTPException(400, "Use the transaction's coordinator city")
+        if journal["decision"] not in ("commit", "rollback"):
+            raise HTTPException(409, "Transaction has no durable recovery decision")
+        if decision != journal["decision"]:
+            raise HTTPException(409, "Recovery decision cannot override the durable coordinator decision")
+        participants = journal["participants"]
+
+    unresolved = []
+    for node in participants:
+        participant_gid = f"{gid}_{node}"
+        try:
+            with connection(node) as conn:
+                prepared = conn.execute(
+                    "select gid from pg_prepared_xacts where gid=%s and database=current_database()",
+                    (participant_gid,),
+                ).fetchone()
+                record = conn.execute(
+                    "select gid from distributed_records where gid=%s",
+                    (gid,),
+                ).fetchone()
+            if prepared:
+                command = "COMMIT PREPARED" if decision == "commit" else "ROLLBACK PREPARED"
+                prepared_transaction_command(node, command, participant_gid)
+            elif decision == "commit" and not record:
+                unresolved.append(node)
+            elif decision == "rollback" and record:
+                unresolved.append(node)
+        except Exception:
+            unresolved.append(node)
+
+    final_state = "in_doubt" if unresolved else ("committed" if decision == "commit" else "rolled_back")
+    with connection(city) as conn:
+        conn.execute(
+            "update distributed_transactions set state=%s, updated_at=now() where gid=%s",
+            (final_state, gid),
+        )
+        conn.execute(
+            """
+            insert into audit_events(actor_id,actor_name,action,entity_type,entity_id,detail)
+            values(%s,%s,%s,'distributed_transaction',%s,%s)
+            """,
+            (user["id"], user["name"], "transaction.recovery", gid, f"{decision}; unresolved={','.join(unresolved)}"),
+        )
+    return {"gid": gid, "decision": decision, "state": final_state, "unresolved": unresolved}
+
 
 @app.get("/api/database/replication")
 def replication_state(user=Depends(current_user)):
