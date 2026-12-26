@@ -63,6 +63,7 @@ def test_bootstrapped_fdw_views_return_rows_from_all_city_databases():
         for city, case_id in case_ids.items():
             with connection(city) as conn:
                 conn.execute("delete from cases where id=%s", (case_id,))
+                conn.execute("delete from case_registry where case_id=%s", (case_id,))
 
 
 def test_reference_catalog_logical_replication_matches_all_subscribers():
@@ -199,5 +200,6 @@ def test_user_provisioning_and_case_assignment_workflows():
     finally:
         with connection("lahore") as conn:
             conn.execute("delete from cases where id=%s", (case_id,))
+            conn.execute("delete from case_registry where case_id=%s", (case_id,))
         with connection("karachi") as conn:
             conn.execute("delete from app_users where lower(email)=lower(%s)", (email,))
