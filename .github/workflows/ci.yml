@@ -18,6 +18,9 @@ jobs:
       DATABASE_URL_LAHORE: postgresql://paktrace_app:test-app-password@host.docker.internal:5541/paktrace
       DATABASE_URL_KARACHI: postgresql://paktrace_app:test-app-password@host.docker.internal:5542/paktrace
       DATABASE_URL_ISLAMABAD: postgresql://paktrace_app:test-app-password@host.docker.internal:5543/paktrace
+      DATABASE_MONITOR_URL_LAHORE: postgresql://paktrace_monitor:test-monitor-password@host.docker.internal:5541/paktrace
+      DATABASE_MONITOR_URL_KARACHI: postgresql://paktrace_monitor:test-monitor-password@host.docker.internal:5542/paktrace
+      DATABASE_MONITOR_URL_ISLAMABAD: postgresql://paktrace_monitor:test-monitor-password@host.docker.internal:5543/paktrace
       DATABASE_ADMIN_URL_LAHORE: postgresql://postgres:test-password@host.docker.internal:5541/paktrace
       DATABASE_ADMIN_URL_KARACHI: postgresql://postgres:test-password@host.docker.internal:5542/paktrace
       DATABASE_ADMIN_URL_ISLAMABAD: postgresql://postgres:test-password@host.docker.internal:5543/paktrace
