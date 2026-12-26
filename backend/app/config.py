@@ -14,6 +14,7 @@ class Settings:
     cors_origins: tuple[str, ...] = tuple(x.strip() for x in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if x.strip())
     databases: dict = None
     admin_databases: dict = None
+    monitor_databases: dict = None
 
 settings = Settings(databases={
     "lahore": os.getenv("DATABASE_URL_LAHORE", ""),
@@ -23,6 +24,10 @@ settings = Settings(databases={
     "lahore": os.getenv("DATABASE_ADMIN_URL_LAHORE", ""),
     "karachi": os.getenv("DATABASE_ADMIN_URL_KARACHI", ""),
     "islamabad": os.getenv("DATABASE_ADMIN_URL_ISLAMABAD", ""),
+}, monitor_databases={
+    "lahore": os.getenv("DATABASE_MONITOR_URL_LAHORE", ""),
+    "karachi": os.getenv("DATABASE_MONITOR_URL_KARACHI", ""),
+    "islamabad": os.getenv("DATABASE_MONITOR_URL_ISLAMABAD", ""),
 })
 if len(settings.secret_key) < 32:
     raise RuntimeError("SECRET_KEY must contain at least 32 characters")
