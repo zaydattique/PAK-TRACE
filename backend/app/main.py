@@ -726,7 +726,7 @@ def fdw_query(
                             {key: (value.isoformat() if hasattr(value, "isoformat") else value) for key, value in row.items()}
                             for row in rows
                         ])
-                    except Exception:
+                except Exception:
                     unavailable.append(source)
     except Exception as exc:
         raise HTTPException(503, "The selected FDW coordinator became unavailable") from exc
