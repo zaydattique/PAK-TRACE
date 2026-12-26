@@ -739,6 +739,68 @@ def fdw_query(
     }
 
 
+@app.get("/api/database/replication/verify")
+def verify_replication(user=Depends(current_user)):
+    snapshots = {}
+    unavailable = []
+    topology = {}
+    for node in CITIES:
+        try:
+            with connection(node) as conn:
+                rows = conn.execute(
+                    "select code, label, category, active from reference_catalog order by code"
+                ).fetchall()
+                snapshots[node] = [tuple(row.values()) for row in rows]
+                topology[node] = {
+                    "publications": [
+                        row["pubname"] for row in conn.execute(
+                            "select pubname from pg_publication order by pubname"
+                        ).fetchall()
+                    ],
+                    "subscriptions": [
+                        {
+                            "name": row["subname"],
+                            "enabled": row["subenabled"],
+                            "workers": row["workers"],
+                        }
+                        for row in conn.execute(
+                            """
+                            select s.subname, s.subenabled,
+                                   (select count(*) from pg_stat_subscription w where w.subid=s.oid) as workers
+                            from pg_subscription s order by s.subname
+                            """
+                        ).fetchall()
+                    ],
+                }
+        except Exception as exc:
+            unavailable.append(node)
+            topology[node] = {"status": "unavailable", "error": type(exc).__name__}
+    source = snapshots.get("lahore")
+    comparisons = {}
+    if source is not None:
+        for node in ("karachi", "islamabad"):
+            if node in snapshots:
+                comparisons[node] = {
+                    "matches_publisher": snapshots[node] == source,
+                    "publisher_rows": len(source),
+                    "subscriber_rows": len(snapshots[node]),
+                    "missing_codes": sorted({row[0] for row in source} - {row[0] for row in snapshots[node]}),
+                    "unexpected_codes": sorted({row[0] for row in snapshots[node]} - {row[0] for row in source}),
+                }
+    return {
+        "complete": not unavailable,
+        "unavailable_nodes": unavailable,
+        "publisher": "lahore",
+        "publication": "paktrace_reference_pub",
+        "comparisons": comparisons,
+        "synchronized": not unavailable and all(
+            item["matches_publisher"] for item in comparisons.values()
+        ) and len(comparisons) == 2,
+        "nodes": topology,
+        "scope_note": "Only the reference_catalog is replicated. Case, person, evidence and custody ownership remain local to their authoritative city node.",
+    }
+
+
 @app.get("/api/database/replication")
 def replication_state(user=Depends(current_user)):
     output = []
