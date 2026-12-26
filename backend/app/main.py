@@ -882,6 +882,7 @@ def concurrency_demo(city: str, user=Depends(require_roles("admin"))):
     snapshot_after = None
     writer_value = None
     lock_conflict = False
+    probe_cleaned_up = False
     try:
         first = psycopg.connect(settings.databases[city], autocommit=True, connect_timeout=4, row_factory=dict_row)
         second = psycopg.connect(settings.databases[city], autocommit=True, connect_timeout=4, row_factory=dict_row)
@@ -938,8 +939,9 @@ def concurrency_demo(city: str, user=Depends(require_roles("admin"))):
         try:
             with connection(city) as conn:
                 conn.execute("delete from concurrency_lab where id=%s", (probe_id,))
+            probe_cleaned_up = True
         except Exception:
-            pass
+            probe_cleaned_up = False
 
     return {
         "city": city,
@@ -949,7 +951,7 @@ def concurrency_demo(city: str, user=Depends(require_roles("admin"))):
         "writer_committed_value": writer_value,
         "mvcc_snapshot_preserved": snapshot_before == snapshot_after and writer_value == 1,
         "row_lock_conflict_observed": lock_conflict,
-        "probe_cleaned_up": True,
+        "probe_cleaned_up": probe_cleaned_up,
     }
 
 
