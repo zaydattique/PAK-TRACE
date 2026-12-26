@@ -105,4 +105,12 @@ The `max_prepared_transactions` setting must be positive on participating nodes.
 
 ## Migrations and seed data
 
-Schema changes are versioned and repeatable. Seed data is fictional, deterministic where practical, and clearly marked as demonstration data. Re-running seed commands must not duplicate records. Tests use isolated test databases or transaction-safe fixtures and must never wipe production data.
+SQL migrations live in backend/migrations and are applied in filename order by backend/app/bootstrap.py. Each applied migration is recorded in schema_migrations with a SHA-256 checksum; changing an already-applied migration causes startup/bootstrap to stop rather than silently diverge. Migration 001 creates the initial application schema, transaction coordinator journal and append-only custody event table. Migration 002 backfills the legacy custody_events rows without duplicating matching events.
+
+The bootstrap runner creates/ensures the configured administrator identity on all three nodes and checks that its numeric account ID is consistent across them. A mismatch stops bootstrap and requires explicit reconciliation. This is not yet a general account provisioning or cross-node identity synchronization workflow.
+
+Seed data is fictional, deterministic where practical, and clearly marked as demonstration data. Re-running seed commands must not duplicate records. Tests use isolated test databases or transaction-safe fixtures and must never wipe production data.
+
+## Custody history
+
+Evidence registration appends a registered event to evidence_custody_events. A transfer locks the evidence row, reads the latest handler, and appends a new transfer event. Events are not updated or deleted by the API. The case detail and global evidence directory expose the current chain state. Database-level enforcement against direct privileged SQL edits remains a hardening task.
