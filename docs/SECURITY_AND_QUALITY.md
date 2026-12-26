@@ -7,10 +7,10 @@ PAK-TRACE is an academic demonstration using fictional data. It is not an operat
 ### Authentication and authorization
 
 - Passwords are stored using a modern password hashing algorithm supported by a maintained library. Plaintext and reversible password storage are prohibited.
-- Authentication tokens or sessions must have explicit expiry and secure handling.
+- Authentication tokens have explicit expiry and are bound to the city node where the account was verified. A node outage returns an unavailable response instead of checking an unrelated node and risking an ID collision.
 - Authorization is enforced in FastAPI services, not only by hiding frontend controls.
 - Roles are least-privilege: administrator, investigator and read-only reviewer.
-- Sensitive operations such as role changes, evidence custody changes, ownership transfer and prepared-transaction recovery require explicit permissions.
+- Sensitive operations such as role changes, evidence custody changes, ownership transfer and prepared-transaction recovery require explicit permissions. Custody transfers append events and lock the evidence row while selecting the previous handler.
 - Every protected endpoint has authorization tests.
 
 ### Input and output
