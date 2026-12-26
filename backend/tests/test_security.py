@@ -47,3 +47,8 @@ def test_account_node_outage_returns_503(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         current_user(token)
     assert exc.value.status_code == 503
+
+
+def test_bcrypt_password_byte_limit_is_enforced():
+    with pytest.raises(ValueError, match="72-byte"):
+        hash_password("x" * 73)
