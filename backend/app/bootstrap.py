@@ -9,6 +9,8 @@ from app.config import settings
 from app.db import connection
 from app.fdw import configure_all_fdw
 import psycopg
+from psycopg.rows import dict_row
+from app.replication import configure_replication
 from app.security import hash_password
 
 MIGRATIONS = BACKEND / "migrations"
@@ -17,7 +19,7 @@ MIGRATIONS = BACKEND / "migrations"
 def apply_migrations(city: str) -> None:
     if not settings.admin_databases.get(city):
         raise RuntimeError(f"DATABASE_ADMIN_URL_{city.upper()} is required for schema migrations")
-    with psycopg.connect(settings.admin_databases[city]) as conn:
+    with psycopg.connect(settings.admin_databases[city], row_factory=dict_row) as conn:
         conn.execute("""
             create table if not exists schema_migrations (
                 version text primary key,
@@ -103,6 +105,12 @@ def ensure_admin() -> None:
         )
     configure_all_fdw(settings.admin_databases, settings.databases)
     print("postgres_fdw: cross-city foreign schemas and global views configured")
+    configure_replication(
+        settings.admin_databases,
+        settings.databases,
+        os.getenv("PAKTRACE_REPLICATION_PASSWORD", ""),
+    )
+    print("logical replication: Lahore reference catalog published to Karachi and Islamabad")
 
 
 if __name__ == "__main__":
