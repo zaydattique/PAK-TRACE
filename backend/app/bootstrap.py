@@ -61,6 +61,11 @@ def apply_migrations(city: str) -> None:
             )
         )
         conn.execute(
+            sql.SQL("revoke update, delete on table audit_events, evidence_custody_events from {}").format(
+                sql.Identifier(app_user)
+            )
+        )
+        conn.execute(
             sql.SQL("alter default privileges in schema public grant select, insert, update on tables to {}").format(
                 sql.Identifier(app_user)
             )
