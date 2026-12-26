@@ -42,9 +42,9 @@ PAK-TRACE is Dua Fatima's academic Advance Database Management project at DHA Su
 - Migrations 001–007 are checksum-tracked. Bootstrap uses separate admin URLs, provisions restricted app logins, configures FDW, and configures the Lahore reference publication with Karachi/Islamabad subscribers.
 - The case_registry is separate from the cases table and detects a missing case row while its registry row survives. It is co-located on the owner city node and cannot detect total loss of that entire database.
 - Logical replication is intentionally limited to reference_catalog. Case fragments, people, evidence, assignments, custody and notes remain locally owned and are not replicated.
-- The three-cluster GitHub Actions workflow runs role provisioning, migrations, FDW and logical replication setup, backend integration tests, and frontend locked install/typecheck/build. Always inspect the actual run result; the existence of a workflow is not evidence that it passed.
+- Phase 2 automated verification passed on commit 7c260b37499efe78604b08665bcca72760093aa8 (GitHub Actions run 247): 37 backend tests against three independent PostgreSQL 16 clusters and frontend TypeScript/production build. Re-run the full workflow after any subsequent code change; do not reuse this pass for a newer head.
 - Automated integration tests simulate database connection refusal and 2PC recovery from a surviving participant. They do not replace manual browser/device testing or a full production network-partition exercise.
-- No end-to-end live VPS deployment, HTTPS validation, unrelated-site regression or multi-device presentation verification has been completed.
+- No end-to-end live VPS deployment, HTTPS validation, unrelated-site regression, manual physical-device/browser review or multi-device presentation verification has been completed. These are Phase 3 requirements.
 
 ## Definition of done
 
