@@ -105,3 +105,49 @@ def test_recovery_rolls_back_prepared_participants_when_no_decision_was_written(
             with psycopg.connect(settings.admin_databases[city]) as admin:
                 admin.execute("delete from distributed_records where gid=%s", (gid,))
                 admin.execute("delete from distributed_transactions where gid=%s", (gid,))
+
+def test_participant_journal_recovers_commit_after_original_coordinator_outage():
+    from psycopg.conninfo import conninfo_to_dict, make_conninfo
+
+    gid = "pt_" + uuid4().hex
+    participants = ["lahore", "karachi"]
+    admin = conninfo_to_dict(settings.admin_databases["lahore"])
+    admin["dbname"] = "postgres"
+    publisher_admin_url = make_conninfo(**admin)
+    try:
+        for city in participants:
+            with connection(city) as conn:
+                conn.execute(
+                    """
+                    insert into distributed_transactions
+                        (gid,coordinator,participants,decision,state,created_by)
+                    values(%s,'lahore',%s,'commit','in_doubt',1)
+                    """,
+                    (gid, Jsonb(participants)),
+                )
+            with psycopg.connect(settings.databases[city], autocommit=True) as conn:
+                conn.execute("begin")
+                conn.execute(
+                    "insert into distributed_records(gid,label,value,coordinator,created_by) values(%s,'Coordinator outage recovery','fictional','lahore',1)",
+                    (gid,),
+                )
+                conn.execute(sql.SQL("prepare transaction {}").format(sql.Literal(f"{gid}_{city}")))
+
+        with psycopg.connect(publisher_admin_url, autocommit=True) as admin_conn:
+            admin_conn.execute("alter database paktrace with allow_connections false")
+        first = recover_prepared("karachi", gid, "commit", ADMIN)
+        assert first["state"] == "in_doubt"
+        assert "lahore" in first["unresolved"]
+    finally:
+        with psycopg.connect(publisher_admin_url, autocommit=True) as admin_conn:
+            admin_conn.execute("alter database paktrace with allow_connections true")
+
+    try:
+        recovered = recover_prepared("karachi", gid, "commit", ADMIN)
+        assert recovered["state"] == "committed"
+        assert recovered["unresolved"] == []
+    finally:
+        for city in participants:
+            with psycopg.connect(settings.admin_databases[city]) as admin_conn:
+                admin_conn.execute("delete from distributed_records where gid=%s", (gid,))
+                admin_conn.execute("delete from distributed_transactions where gid=%s", (gid,))
