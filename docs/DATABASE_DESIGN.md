@@ -111,3 +111,9 @@ Seed data is fictional, deterministic where practical, and clearly marked as dem
 ## Custody history
 
 Evidence registration appends a registered event to evidence_custody_events. A transfer locks the evidence row, reads the latest handler, and appends a new transfer event. Events are not updated or deleted by the API. The case detail and global evidence directory expose the current chain state. Database-level enforcement against direct privileged SQL edits remains a hardening task.
+
+## Case registry and fragmentation verification
+
+Each city has a separate case_registry table, distinct from the fragmented cases table. It records the case UUID, case number and authoritative owner city. Migration 007 backfills it from existing cases. Case creation and the fictional seed process write the case row and registry row in the same local transaction. The registry deliberately has no cascading foreign key to cases: deleting a case row leaves a detectable registry entry.
+
+The verification endpoint compares the union of case fragments with the union of registry entries, checks that every case is stored on its declared city, checks disjointness, and checks that people, evidence, notes, assignments and custody events have local parents. It detects missing case fragments while their registry entry survives. The registry is co-located with the owner city, so loss of the entire city database or simultaneous loss of both records still requires independent backup evidence.
