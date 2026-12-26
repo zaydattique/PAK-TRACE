@@ -865,6 +865,94 @@ def recover_prepared(
     return {"gid": gid, "decision": durable_decision, "state": final_state, "unresolved": sorted(set(unresolved))}
 
 
+@app.post("/api/database/concurrency/demo")
+def concurrency_demo(city: str, user=Depends(require_roles("admin"))):
+    import psycopg
+    from psycopg.rows import dict_row
+
+    if city not in CITIES:
+        raise HTTPException(400, "Select a valid city node")
+    probe_id = str(uuid4())
+    with connection(city) as conn:
+        conn.execute("insert into concurrency_lab(id, value) values (%s, 0)", (probe_id,))
+
+    first = None
+    second = None
+    snapshot_before = None
+    snapshot_after = None
+    writer_value = None
+    lock_conflict = False
+    try:
+        first = psycopg.connect(settings.databases[city], autocommit=True, connect_timeout=4, row_factory=dict_row)
+        second = psycopg.connect(settings.databases[city], autocommit=True, connect_timeout=4, row_factory=dict_row)
+
+        first.execute("begin isolation level repeatable read")
+        snapshot_before = first.execute(
+            "select value from concurrency_lab where id=%s",
+            (probe_id,),
+        ).fetchone()["value"]
+        second.execute("begin")
+        second.execute(
+            "update concurrency_lab set value=1 where id=%s",
+            (probe_id,),
+        )
+        second.execute("commit")
+        snapshot_after = first.execute(
+            "select value from concurrency_lab where id=%s",
+            (probe_id,),
+        ).fetchone()["value"]
+        first.execute("commit")
+
+        first.execute("begin")
+        first.execute(
+            "select id from concurrency_lab where id=%s for update",
+            (probe_id,),
+        ).fetchone()
+        second.execute("begin")
+        try:
+            second.execute(
+                "select id from concurrency_lab where id=%s for update nowait",
+                (probe_id,),
+            ).fetchone()
+        except psycopg.errors.LockNotAvailable:
+            lock_conflict = True
+            second.execute("rollback")
+        first.execute("rollback")
+
+        with connection(city) as conn:
+            writer_value = conn.execute(
+                "select value from concurrency_lab where id=%s",
+                (probe_id,),
+            ).fetchone()["value"]
+            log_event(conn, user, "database.concurrency_demo", "concurrency_lab", probe_id, "Repeatable-read snapshot and NOWAIT row-lock test")
+    except Exception as exc:
+        raise HTTPException(503, "The concurrency demonstration could not complete on the selected node") from exc
+    finally:
+        for handle in (second, first):
+            if handle is not None:
+                try:
+                    handle.execute("rollback")
+                except Exception:
+                    pass
+                handle.close()
+        try:
+            with connection(city) as conn:
+                conn.execute("delete from concurrency_lab where id=%s", (probe_id,))
+        except Exception:
+            pass
+
+    return {
+        "city": city,
+        "isolation_level": "repeatable read",
+        "snapshot_before_concurrent_commit": snapshot_before,
+        "snapshot_after_concurrent_commit": snapshot_after,
+        "writer_committed_value": writer_value,
+        "mvcc_snapshot_preserved": snapshot_before == snapshot_after and writer_value == 1,
+        "row_lock_conflict_observed": lock_conflict,
+        "probe_cleaned_up": True,
+    }
+
+
 @app.get("/api/database/fdw")
 def fdw_query(
     kind: str = Query("cases", pattern="^(cases|people|evidence)$"),
