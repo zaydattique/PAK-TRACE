@@ -425,6 +425,63 @@ def transfer_custody(evidence_id: str, city: str, data: CustodyTransfer, user=De
     return {**event, "created_at": event["created_at"].isoformat(), "city": city}
 
 
+@app.post("/api/cases/{case_id}/assignments", status_code=201)
+def assign_case(case_id: str, city: str, data: AssignmentCreate, user=Depends(require_roles("admin", "investigator"))):
+    if city not in CITIES:
+        raise HTTPException(400, "Invalid city")
+    assignee_email = str(data.assignee_email).lower()
+    unavailable = []
+    assignee = None
+    for node in CITIES:
+        try:
+            with connection(node) as conn:
+                row = conn.execute("select name,email,role from app_users where lower(email)=lower(%s) and active=true", (assignee_email,)).fetchone()
+                if row:
+                    if row["role"] != "investigator":
+                        raise HTTPException(400, "Cases can only be assigned to active investigators")
+                    assignee = row
+        except HTTPException:
+            raise
+        except Exception:
+            unavailable.append(node)
+    if unavailable:
+        raise HTTPException(503, {"message": "Investigator account lookup is incomplete.", "unavailable_nodes": unavailable})
+    if not assignee:
+        raise HTTPException(404, "No active investigator account was found for this email")
+    with connection(city) as conn:
+        if not conn.execute("select id from cases where id=%s", (case_id,)).fetchone():
+            raise HTTPException(404, "Case not found")
+        row = conn.execute(
+            """
+            insert into case_assignments
+                (id,case_id,assignee_name,assignee_email,assigned_by_name,assigned_by_email,notes)
+            values(%s,%s,%s,%s,%s,%s,%s)
+            returning *
+            """,
+            (str(uuid4()), case_id, assignee["name"], assignee_email, user["name"], user["email"], data.notes),
+        ).fetchone()
+        log_event(conn, user, "case.assigned", "case", case_id, assignee_email)
+    return {**row, "created_at": row["created_at"].isoformat(), "city": city}
+
+
+@app.patch("/api/assignments/{assignment_id}/status")
+def update_assignment_status(assignment_id: str, city: str, status: str, user=Depends(require_roles("admin", "investigator"))):
+    if city not in CITIES or status not in ("active", "completed"):
+        raise HTTPException(400, "Invalid city or assignment status")
+    with connection(city) as conn:
+        row = conn.execute(
+            """
+            update case_assignments
+            set status=%s, completed_at=case when %s='completed' then now() else null end
+            where id=%s returning id,case_id,assignee_name,assignee_email,status,completed_at
+            """,
+            (status, status, assignment_id),
+        ).fetchone()
+        if not row:
+            raise HTTPException(404, "Assignment not found")
+        log_event(conn, user, "case.assignment_status_changed", "case", row["case_id"], f"{row['assignee_email']}; {status}")
+    return {**row, "completed_at": row["completed_at"].isoformat() if row["completed_at"] else None, "city": city}
+
 @app.post("/api/cases/{case_id}/notes",status_code=201)
 def add_note(case_id:str,city:str,data:NoteCreate,user=Depends(require_roles("admin","investigator"))):
     if city not in CITIES: raise HTTPException(400,"Invalid city")
