@@ -19,7 +19,7 @@ Each node owns its local records. The target design uses postgres_fdw for select
 
 ## Current status
 
-PR #1 is the active draft implementation. Phase 1 project specification and agent handover documentation are complete on the existing PR branch. The current code is an implementation baseline, not a finished or deployed system. Backend/frontend tests, repeatable migrations, FDW configuration, full replication design, distributed transaction recovery, security review and live deployment remain Phase 2/3 work.
+PR #1 is the active draft implementation. Phase 1 handover is complete and Phase 2 implementation is in progress on the same branch. The branch now includes checksum-verified SQL migrations, node-bound sessions, people/evidence directories, append-only custody transfers and a durable decision journal for prepared transactions. These changes have not yet been executed against the VPS databases or verified by a local test/build run. FDW, final replication topology, full fragmentation verification, remaining workflows and release verification are still outstanding.
 
 The host already has three PostgreSQL 16 city clusters and a Lahore-to-Karachi logical replication smoke test was previously observed. This does not establish that the complete distributed design is implemented or currently healthy. See docs/PROJECT_HISTORY.md and docs/OPERATIONS.md.
 
