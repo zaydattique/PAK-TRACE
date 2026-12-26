@@ -34,7 +34,9 @@ def apply_migrations(city: str) -> None:
                     raise RuntimeError(f"Applied migration was modified: {path.name}")
                 continue
             with conn.transaction():
-                conn.execute(sql, prepare=False)
+                for statement in sql.split(";"):
+                    if statement.strip():
+                        conn.execute(statement)
                 conn.execute(
                     "insert into schema_migrations(version, checksum) values (%s, %s)",
                     (path.name, checksum),
