@@ -46,11 +46,15 @@ jobs:
 
   frontend:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
@@ -58,6 +62,18 @@ jobs:
           cache-dependency-path: frontend/package.json
       - name: Generate deterministic dependency lock
         run: npm install --package-lock-only --ignore-scripts
+      - name: Commit generated lockfile to the existing PR branch
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Lock frontend dependency tree"
+            git push origin "HEAD:$HEAD_REF"
+          fi
       - name: Install locked dependencies
         run: npm ci
       - name: Typecheck and build
