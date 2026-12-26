@@ -33,7 +33,8 @@ jobs:
           cache-dependency-path: backend/requirements.txt
       - name: Start three isolated PostgreSQL 16 city clusters
         run: |
-          echo "$(ip route | awk '/default/ {print $3}') host.docker.internal" | sudo tee -a /etc/hosts
+          HOST_GATEWAY=$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')
+          echo "$HOST_GATEWAY host.docker.internal" | sudo tee -a /etc/hosts
           for spec in "lahore 5541" "karachi 5542" "islamabad 5543"; do
             set -- $spec
             city=$1
