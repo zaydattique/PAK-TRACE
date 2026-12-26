@@ -181,6 +181,7 @@ class DistributedWrite(BaseModel):
 def two_phase_commit(data: DistributedWrite, user=Depends(require_roles("admin"))):
     import psycopg
     from psycopg import sql
+    from psycopg.types.json import Jsonb
 
     participants = list(dict.fromkeys(data.participants))
     if len(participants) < 2 or any(node not in CITIES for node in participants):
@@ -196,7 +197,7 @@ def two_phase_commit(data: DistributedWrite, user=Depends(require_roles("admin")
                 (gid, coordinator, participants, decision, state, created_by)
             values (%s, %s, %s, 'preparing', 'preparing', %s)
             """,
-            (gid, coordinator, participants, user["id"]),
+            (gid, coordinator, Jsonb(participants), user["id"]),
         )
 
     try:
