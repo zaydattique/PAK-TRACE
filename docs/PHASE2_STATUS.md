@@ -2,54 +2,56 @@
 
 **Branch:** implementation/core  
 **Pull request:** #1 (draft)  
-**Status:** In progress. This document records code changes, not a release sign-off.
+**Status:** Implementation is substantially complete; verification is in progress. This is not a release sign-off.
 
-## Implemented on the branch
+## Implemented
 
-- Replaced the one-shot schema bootstrap with ordered SQL migrations and SHA-256 migration checksums.
-- Added an explicit check that the seeded administrator account ID is consistent across all three city databases.
-- Bound access tokens to the city node where the account was authenticated. Authentication no longer silently checks another node when the token's account node is unavailable.
-- Restricted startup configuration to explicit CORS origins, a bounded access-token lifetime, a sufficiently long signing key and PostgreSQL connection URLs.
-- Removed raw database exception messages from public node-health responses.
-- Added global People and Evidence directory API routes with bounded per-node reads and explicit unavailable-node metadata.
-- Added an opt-in deterministic fictional seed script for all three city databases.
-- Replaced the People and Evidence explanatory screens with live directory views.
-- Added append-only evidence custody registration and transfer events. Transfers lock the evidence row and record the previous and new handler.
-- Added custody history to case detail and current handler to the evidence directory.
-- Added a durable coordinator journal for two-phase commit. The coordinator decision is stored before participant finalization.
-- Replaced unsupported bind placeholders in PREPARE/COMMIT/ROLLBACK PREPARED utility statements with a fixed command allowlist and safely quoted SQL literals.
-- Recovery is coordinator-led and cannot override a durable decision. A transaction interrupted before a decision can only be recovered by rollback.
-- Pinned direct frontend and backend dependency versions and added initial backend unit tests.
+### Application workflows
+- City-bound JWT sessions and explicit handling when the account's home node is unavailable.
+- Administrator account provisioning for investigator and read-only reviewer roles, including global email uniqueness checks and account activation/deactivation.
+- Backend role enforcement and matching role-aware navigation/actions in the frontend.
+- Case creation, status changes, local ownership, people records, evidence registration, notes, assignments and assignment completion/reopening.
+- Append-only evidence custody registration and transfer events, with row locking and a case-level custody timeline.
+- Global People and Evidence directories, case search, audit history and explicit partial/unavailable states.
+- Deterministic fictional demo data for all three city nodes.
+
+### Distributed database
+- Ordered checksum-verified migrations 001–007 and a separate migration/admin connection.
+- Dedicated application logins provisioned without SUPERUSER, CREATEDB, CREATEROLE, REPLICATION or BYPASSRLS.
+- postgres_fdw foreign servers, user mappings for runtime and view-owner roles, foreign schemas, source-attributed global views and bounded per-source queries.
+- One-way logical replication of the reference_catalog from Lahore to Karachi and Islamabad. The dedicated replication login has REPLICATION and SELECT on that table only.
+- Replication diagnostics inspect actual rows, publication, WAL senders, slots, subscription state and apply workers.
+- A separate per-city case_registry is backfilled and maintained on case creation. Fragmentation verification compares registry IDs with case fragments, checks ownership/disjointness and validates people/evidence/notes/assignments/custody parent integrity.
+- An isolated MVCC repeatable-read and NOWAIT row-lock demonstration using two PostgreSQL sessions.
+- Two-phase commit journals are written to all participants before prepare. Commit/rollback decisions are recorded across participant journals. Recovery reads participant decisions, fails closed on conflicts or unknown decisions, and can continue from a surviving participant if the original coordinator is unavailable.
+- Administrator Database Lab for FDW reads, replication checks, fragmentation verification, concurrency, prepared transactions and 2PC recovery.
+
+### Reproducibility and tests
+- Direct frontend/backend dependency versions are pinned.
+- frontend/package-lock.json has been generated and committed to this existing PR branch by CI.
+- GitHub Actions now starts three independent PostgreSQL 16 clusters with logical replication and prepared transactions enabled, provisions roles, applies migrations, configures FDW/replication, runs backend tests, and performs frontend install/typecheck/build.
+- Integration coverage includes FDW source attribution, replication contents, fragmentation registry detection, local operation during a database outage, reconnection, 2PC commit/prepare-failure rollback, participant-journal recovery, MVCC/row locks, account provisioning and case assignments.
 
 ## Verification status
 
 | Check | Status |
 |---|---|
-| Repository branch / PR comparison | Checked against main before Phase 2 edits |
-| Backend pytest suite | NOT RUN |
-| PostgreSQL migration execution | NOT RUN |
-| Three-node 2PC commit/rollback/crash tests | NOT RUN |
-| FDW integration tests | NOT RUN |
-| Replication topology and lag tests | NOT RUN |
-| Frontend TypeScript check | NOT RUN |
-| Frontend production build | NOT RUN |
-| Browser/mobile workflow tests | NOT RUN |
-| Dependency lockfile generation | NOT RUN; package versions are pinned but npm lockfile is still required |
-| VPS deployment / HTTPS / unrelated-site regression | NOT RUN |
+| PR branch comparison with main | 0 commits behind at latest comparison |
+| Frontend lockfile generation | Completed and committed |
+| GitHub Actions backend integration job | Running; result not yet confirmed |
+| GitHub Actions frontend typecheck/build | Running; result not yet confirmed |
+| Manual browser/mobile workflow verification | NOT RUN |
+| Live VPS migrations / FDW / logical replication | NOT RUN |
+| VPS HTTPS deployment and unrelated-site regression | NOT RUN |
 
-No VPS services, PostgreSQL clusters, Nginx configuration or unrelated websites were changed during these repository edits.
+No VPS services, PostgreSQL clusters, Nginx configuration or unrelated websites have been changed by this repository work.
 
-## Remaining Phase 2 work
+## Remaining before Phase 2 exit
 
-1. Generate and commit the frontend lockfile from a clean npm install, then verify the locked build.
-2. Run backend tests and expand them to cover API authorization, migrations, node failure, custody ordering and real PostgreSQL behaviour.
-3. Configure least-privilege migration and application database roles without exposing PostgreSQL publicly.
-4. Implement and verify postgres_fdw foreign servers, mappings, foreign tables and bounded cross-city queries.
-5. Define the final logical replication topology, monitoring, lag reporting, conflict policy and reseed procedure.
-6. Add an independent authoritative registry if the academic requirement demands proof of records missing from all fragments.
-7. Add robust partial/unavailable states to all global dashboard, case, audit and database-inspection APIs.
-8. Complete distributed transaction status visibility and run participant-failure and process-crash recovery tests.
-9. Complete remaining investigation workflows, account provisioning and role-matrix coverage.
-10. Run clean-clone backend/frontend checks and desktop/mobile browser verification before Phase 3 deployment.
+1. Wait for the current GitHub Actions run, inspect both job results and fix any failures on this same branch.
+2. Re-run the complete workflow on the final Phase 2 commit and record its successful run.
+3. Perform a final code/security review of migration privileges, FDW credentials, replication recovery and prepared transactions.
+4. Verify frontend workflows in desktop and mobile browsers. Automated build success alone does not prove visual or interaction quality.
+5. Keep the limitation of the case registry explicit: it detects missing case rows while the owner-node registry entry survives, but cannot detect total loss of the entire owner database without independent backup evidence.
 
-Do not mark Phase 2 complete until its exit conditions in PROJECT_PLAN.md are satisfied with recorded test evidence.
+Do not mark Phase 2 complete until the clean three-cluster CI run passes and the final diff/docs are reconciled. Phase 3 remains separate and includes live VPS deployment, HTTPS, unrelated-site regression checks and presentation-device verification.
