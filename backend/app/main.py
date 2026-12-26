@@ -340,6 +340,75 @@ def fragmentation(user=Depends(current_user)):
     return result
 
 
+@app.get("/api/database/fragmentation/verify")
+def verify_fragmentation(user=Depends(current_user)):
+    node_rows = []
+    owners = {}
+    misplaced = []
+    orphan_counts = {}
+    unavailable = []
+    observed_total = 0
+
+    for node in CITIES:
+        try:
+            with connection(node) as conn:
+                cases = conn.execute("select id::text as id, city from cases").fetchall()
+                counts = {
+                    table: conn.execute(f"select count(*) as n from {table}").fetchone()["n"]
+                    for table in ("cases", "case_people", "evidence")
+                }
+                orphan_counts[node] = {
+                    "people_without_case": conn.execute(
+                        "select count(*) as n from case_people p left join cases c on c.id=p.case_id where c.id is null"
+                    ).fetchone()["n"],
+                    "evidence_without_case": conn.execute(
+                        "select count(*) as n from evidence e left join cases c on c.id=e.case_id where c.id is null"
+                    ).fetchone()["n"],
+                }
+                for row in cases:
+                    owners.setdefault(row["id"], []).append(node)
+                    observed_total += 1
+                    if row["city"] != node:
+                        misplaced.append({"case_id": row["id"], "stored_city": row["city"], "actual_node": node})
+                node_rows.append({"city": node, "status": "online", "counts": counts})
+        except Exception as exc:
+            unavailable.append(node)
+            node_rows.append({"city": node, "status": "unavailable", "error": type(exc).__name__})
+
+    duplicates = [
+        {"case_id": case_id, "nodes": nodes}
+        for case_id, nodes in owners.items()
+        if len(nodes) > 1
+    ]
+    unique_total = len(owners)
+    scan_complete = not unavailable
+    disjoint = not duplicates
+    ownership_valid = not misplaced
+    derived_integrity = all(
+        values["people_without_case"] == 0 and values["evidence_without_case"] == 0
+        for values in orphan_counts.values()
+    ) and scan_complete
+    reconstruction_count_matches = observed_total == unique_total
+    checks = {
+        "all_nodes_scanned": scan_complete,
+        "city_ownership_matches_node": ownership_valid,
+        "fragments_are_disjoint": disjoint,
+        "derived_records_have_local_parent": derived_integrity,
+        "observed_union_count_matches": reconstruction_count_matches,
+    }
+    return {
+        "valid_for_observed_rows": all(checks.values()),
+        "checks": checks,
+        "observed_case_rows": observed_total,
+        "unique_case_ids": unique_total,
+        "duplicates": duplicates,
+        "misplaced_cases": misplaced,
+        "unavailable_nodes": unavailable,
+        "nodes": node_rows,
+        "scope_note": "This validates stored rows only. It cannot detect a case missing from every node without an independent authoritative case registry.",
+    }
+
+
 class DistributedWrite(BaseModel):
     label: str = Field(min_length=2, max_length=120)
     value: str = Field(min_length=1, max_length=2000)
