@@ -561,15 +561,23 @@ def distributed_transactions(user=Depends(require_roles("admin"))):
 
 @app.get("/api/distributed/prepared")
 def prepared_transactions(user=Depends(require_roles("admin"))):
-    result=[]
+    result = []
+    unavailable = []
     for node in CITIES:
         try:
             with connection(node) as conn:
-                rows=conn.execute("select gid,prepared,owner,database from pg_prepared_xacts where database=current_database()").fetchall()
-                result.extend([{**row,"city":node,"prepared":row["prepared"].isoformat()} for row in rows])
+                rows = conn.execute(
+                    "select gid, prepared, owner, database from pg_prepared_xacts where database=current_database() order by prepared"
+                ).fetchall()
+                result.extend([
+                    {**row, "city": node, "prepared": row["prepared"].isoformat()}
+                    for row in rows
+                ])
         except Exception as exc:
-            result.append({"city":node,"error":str(exc).splitlines()[0][:150]})
-    return result
+            unavailable.append(node)
+            result.append({"city": node, "status": "unavailable", "error": type(exc).__name__})
+    return {"items": result, "complete": not unavailable, "unavailable_nodes": unavailable}
+
 
 @app.post("/api/distributed/recover")
 def recover_prepared(city: str, gid: str, decision: str, user=Depends(require_roles("admin"))):
