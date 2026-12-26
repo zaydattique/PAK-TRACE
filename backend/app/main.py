@@ -681,51 +681,52 @@ def fdw_query(
             for source in selected:
                 schema = "public" if source == coordinator else f"fdw_{source}"
                 try:
-                    if kind == "cases":
-                        rows = conn.execute(
-                            f"""
-                            select id::text as id, case_number, title, status, priority, category,
-                                   created_at, '{source}'::text as source_node
-                            from {schema}.cases
-                            where (%s='' or title ilike %s or case_number ilike %s)
-                            order by created_at desc limit %s
-                            """,
-                            (q, f"%{q}%", f"%{q}%", limit),
-                        ).fetchall()
-                    elif kind == "people":
-                        rows = conn.execute(
-                            f"""
-                            select p.id::text as id, p.case_id::text as case_id, p.full_name,
-                                   p.relationship, p.phone, p.details, p.created_at,
-                                   c.case_number, c.title as case_title, '{source}'::text as source_node
-                            from {schema}.case_people p join {schema}.cases c on c.id=p.case_id
-                            where (%s='' or p.full_name ilike %s or c.case_number ilike %s)
-                            order by p.created_at desc limit %s
-                            """,
-                            (q, f"%{q}%", f"%{q}%", limit),
-                        ).fetchall()
-                    else:
-                        rows = conn.execute(
-                            f"""
-                            select e.id::text as id, e.case_id::text as case_id, e.title,
-                                   e.evidence_type, e.reference_code, e.description, e.created_at,
-                                   c.case_number, c.title as case_title, latest.to_handler as current_handler,
-                                   '{source}'::text as source_node
-                            from {schema}.evidence e join {schema}.cases c on c.id=e.case_id
-                            left join lateral (
-                                select to_handler from {schema}.evidence_custody_events
-                                where evidence_id=e.id order by created_at desc, id desc limit 1
-                            ) latest on true
-                            where (%s='' or e.title ilike %s or e.reference_code ilike %s or c.case_number ilike %s)
-                            order by e.created_at desc limit %s
-                            """,
-                            (q, f"%{q}%", f"%{q}%", f"%{q}%", limit),
-                        ).fetchall()
-                    items.extend([
-                        {key: (value.isoformat() if hasattr(value, "isoformat") else value) for key, value in row.items()}
-                        for row in rows
-                    ])
-                except Exception:
+                    with conn.transaction():
+                        if kind == "cases":
+                            rows = conn.execute(
+                                f"""
+                                select id::text as id, case_number, title, status, priority, category,
+                                       created_at, '{source}'::text as source_node
+                                from {schema}.cases
+                                where (%s='' or title ilike %s or case_number ilike %s)
+                                order by created_at desc limit %s
+                                """,
+                                (q, f"%{q}%", f"%{q}%", limit),
+                            ).fetchall()
+                        elif kind == "people":
+                            rows = conn.execute(
+                                f"""
+                                select p.id::text as id, p.case_id::text as case_id, p.full_name,
+                                       p.relationship, p.phone, p.details, p.created_at,
+                                       c.case_number, c.title as case_title, '{source}'::text as source_node
+                                from {schema}.case_people p join {schema}.cases c on c.id=p.case_id
+                                where (%s='' or p.full_name ilike %s or c.case_number ilike %s)
+                                order by p.created_at desc limit %s
+                                """,
+                                (q, f"%{q}%", f"%{q}%", limit),
+                            ).fetchall()
+                        else:
+                            rows = conn.execute(
+                                f"""
+                                select e.id::text as id, e.case_id::text as case_id, e.title,
+                                       e.evidence_type, e.reference_code, e.description, e.created_at,
+                                       c.case_number, c.title as case_title, latest.to_handler as current_handler,
+                                       '{source}'::text as source_node
+                                from {schema}.evidence e join {schema}.cases c on c.id=e.case_id
+                                left join lateral (
+                                    select to_handler from {schema}.evidence_custody_events
+                                    where evidence_id=e.id order by created_at desc, id desc limit 1
+                                ) latest on true
+                                where (%s='' or e.title ilike %s or e.reference_code ilike %s or c.case_number ilike %s)
+                                order by e.created_at desc limit %s
+                                """,
+                                (q, f"%{q}%", f"%{q}%", f"%{q}%", limit),
+                            ).fetchall()
+                        items.extend([
+                            {key: (value.isoformat() if hasattr(value, "isoformat") else value) for key, value in row.items()}
+                            for row in rows
+                        ])
+                    except Exception:
                     unavailable.append(source)
     except Exception as exc:
         raise HTTPException(503, "The selected FDW coordinator became unavailable") from exc
@@ -750,7 +751,7 @@ def verify_replication(user=Depends(current_user)):
                 rows = conn.execute(
                     "select code, label, category, active from reference_catalog order by code"
                 ).fetchall()
-                snapshots[node] = [tuple(row.values()) for row in rows]
+                snapshots[node] = [(row["code"], row["label"], row["category"], row["active"]) for row in rows]
                 topology[node] = {
                     "publications": [
                         row["pubname"] for row in conn.execute(
