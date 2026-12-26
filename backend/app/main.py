@@ -1140,8 +1140,8 @@ def concurrency_demo(city: str, user=Depends(require_roles("admin"))):
                     pass
                 handle.close()
         try:
-            with connection(city) as conn:
-                conn.execute("delete from concurrency_lab where id=%s", (probe_id,))
+            with psycopg.connect(settings.admin_databases[city]) as cleanup_conn:
+                cleanup_conn.execute("delete from concurrency_lab where id=%s", (probe_id,))
             probe_cleaned_up = True
         except Exception:
             probe_cleaned_up = False
