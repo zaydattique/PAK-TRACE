@@ -1,5 +1,6 @@
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
+from psycopg.rows import dict_row
 
 from .db import CITIES
 
@@ -54,7 +55,7 @@ def configure_replication(admin_urls: dict[str, str], app_urls: dict[str, str], 
         application_name="paktrace_reference_subscriber",
     )
 
-    with psycopg.connect(admin_urls["lahore"]) as publisher:
+    with psycopg.connect(admin_urls["lahore"], row_factory=dict_row) as publisher:
         validate_cluster_settings(publisher, publisher=True)
         role_id = sql.Identifier(REPLICATION_ROLE)
         publisher.execute(
@@ -73,7 +74,7 @@ def configure_replication(admin_urls: dict[str, str], app_urls: dict[str, str], 
             )
         )
         publisher.execute("grant select on reference_catalog to paktrace_repl")
-        publisher.execute(
+        publisher.executemany(
             """
             insert into reference_catalog(code, label, category)
             values (%s, %s, %s)
@@ -105,7 +106,7 @@ def configure_replication(admin_urls: dict[str, str], app_urls: dict[str, str], 
                 )
 
     for city in ("karachi", "islamabad"):
-        with psycopg.connect(admin_urls[city], autocommit=True) as subscriber:
+        with psycopg.connect(admin_urls[city], autocommit=True, row_factory=dict_row) as subscriber:
             validate_cluster_settings(subscriber)
             name = f"paktrace_reference_{city}"
             exists = subscriber.execute(
