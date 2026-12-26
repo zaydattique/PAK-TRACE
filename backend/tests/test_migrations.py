@@ -16,6 +16,8 @@ def test_schema_migrations_are_ordered_and_include_recovery_tables():
         "002_backfill_custody_history.sql",
         "003_reference_catalog.sql",
         "004_concurrency_lab.sql",
+        "005_case_assignments.sql",
+        "006_case_insensitive_account_email.sql",
     ]
     schema = migrations[0].read_text(encoding="utf-8")
     assert "distributed_transactions" in schema
@@ -39,3 +41,16 @@ def test_concurrency_lab_uses_an_isolated_probe_table():
     migration = (ROOT / "migrations" / "004_concurrency_lab.sql").read_text(encoding="utf-8")
     assert "create table if not exists concurrency_lab" in migration.lower()
     assert "value integer not null default 0" in migration.lower()
+
+
+def test_case_assignments_are_derived_and_case_scoped():
+    migration = (ROOT / "migrations" / "005_case_assignments.sql").read_text(encoding="utf-8")
+    assert "references cases(id) on delete cascade" in migration.lower()
+    assert "assignee_email text not null" in migration.lower()
+    assert "check (status in ('active','completed'))" in migration.lower()
+
+
+def test_account_email_uniqueness_is_case_insensitive():
+    migration = (ROOT / "migrations" / "006_case_insensitive_account_email.sql").read_text(encoding="utf-8")
+    assert "unique index" in migration.lower()
+    assert "lower(email)" in migration.lower()
