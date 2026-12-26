@@ -19,13 +19,13 @@ Target host: existing shared Ubuntu 24.04 VPS `threezero-main`. It also serves f
 
 ## Step 1: read-only VPS preflight
 
-From an operator workstation, run:
+Before cloning, run this read-only command from PowerShell or a terminal:
 
 ```bash
-ssh root@104.207.92.140 'bash -s' < scripts/vps-preflight.sh
+ssh root@104.207.92.140 "hostname; date -Is; df -h /; free -h; pg_lsclusters; systemctl is-active nginx; nginx -t; ss -lntp | grep -E ':(80|443|5432|5541|5542|5543|18510|18511)\\b' || true; for u in postgresql@16-paktrace1 postgresql@16-paktrace2 postgresql@16-paktrace3 paktrace-api; do systemctl is-active \$u 2>/dev/null || true; done; ls -ld /opt/paktrace /etc/paktrace 2>/dev/null || true"
 ```
 
-The script reports host resources, PostgreSQL cluster state, relevant listeners, Nginx syntax and whether PAK-TRACE paths/services already exist. It does not install, write, restart or stop anything.
+After the repository is cloned, the full read-only `scripts/vps-preflight.sh` can be run with `sudo bash /opt/paktrace/app/scripts/vps-preflight.sh`. It reports the same host resources, cluster state, relevant listeners, Nginx syntax and PAK-TRACE paths/services. It does not install, write, restart or stop anything.
 
 Review the complete output before continuing. Stop if disk headroom is insufficient, a candidate port is occupied, a PAK-TRACE cluster is unhealthy, or Nginx is already invalid. Do not try to fix unrelated host problems as part of this deployment.
 
