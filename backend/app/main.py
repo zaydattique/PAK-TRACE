@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 from fastapi import FastAPI, Depends, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field, EmailStr
+from pydantic import BaseModel, Field, EmailStr, field_validator
 from .config import settings
 from .db import CITIES, connection, prepared_transaction_command
 from .security import current_user, require_roles, verify_password, issue_token, hash_password
