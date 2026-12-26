@@ -61,11 +61,11 @@ Case creation fields: title, case_number, city, category, priority and summary. 
 | GET | /api/database/fragmentation | Authenticated | Return per-node counts and unavailable states for cases, case_people and evidence |
 | GET | /api/database/fragmentation/verify | Authenticated | Check node ownership, observed fragment disjointness, derived-parent integrity and union counts; documents its inability to detect records missing from every node |
 | GET | /api/database/fdw?kind=cases%7Cpeople%7Cevidence | Authenticated | Run bounded source-attributed cross-city reads through the available FDW coordinator; returns partial/unavailable nodes |
-| GET | /api/database/replication/verify | Authenticated | Compare actual reference_catalog rows on Karachi/Islamabad with Lahore and report subscription worker state |
-| GET | /api/database/replication | Authenticated | Inspect PostgreSQL publications, subscriptions, apply workers, WAL senders and replication slots with per-node unavailable states |
+| GET | /api/database/replication/verify | Admin | Compare actual reference_catalog rows on Karachi/Islamabad with Lahore and report publication, WAL sender, slot and apply-worker state |
+| GET | /api/database/replication | Admin | Inspect PostgreSQL publications, subscriptions, apply workers, WAL senders and replication slots with per-node unavailable states |
 | POST | /api/database/concurrency/demo?city={city} | Admin | Run a two-session repeatable-read snapshot and NOWAIT row-lock demonstration using an isolated probe row |
 
-The fragmentation verification endpoint checks observed-row ownership, disjointness, derived-parent integrity and union counts. It cannot detect a record missing from every node without an independent authoritative registry. FDW reads execute per source and preserve partial/unavailable states. Logical replication publishes only Lahore's reference_catalog to Karachi and Islamabad; authoritative case fragments remain local.
+The fragmentation verification endpoint compares each city's cases with a separate case_registry table, checks ownership, disjointness, derived-parent integrity and union counts. It detects missing case rows while their registry entry survives; loss of the entire owner database still requires external backup evidence. FDW reads execute per source and preserve partial/unavailable states. Logical replication publishes only Lahore's reference_catalog to Karachi and Islamabad; authoritative case fragments remain local.
 
 ## Distributed transaction laboratory
 
