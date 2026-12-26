@@ -29,7 +29,7 @@ def test_city_database_outage_returns_partial_global_results_and_recovers():
                 (case_id, case_number),
             )
 
-        with psycopg.connect(admin_url) as admin_conn:
+        with psycopg.connect(admin_url, autocommit=True) as admin_conn:
             admin_conn.execute("alter database paktrace with allow_connections false")
         partial = fdw_query(
             "cases",
@@ -42,7 +42,7 @@ def test_city_database_outage_returns_partial_global_results_and_recovers():
         assert partial["unavailable_nodes"] == ["karachi"]
         assert any(row["case_number"] == case_number for row in partial["items"])
     finally:
-        with psycopg.connect(admin_url) as admin_conn:
+        with psycopg.connect(admin_url, autocommit=True) as admin_conn:
             admin_conn.execute("alter database paktrace with allow_connections true")
 
     recovered = fdw_query(
@@ -59,3 +59,4 @@ def test_city_database_outage_returns_partial_global_results_and_recovers():
     finally:
         with connection("lahore") as conn:
             conn.execute("delete from cases where id=%s", (case_id,))
+            conn.execute("delete from case_registry where case_id=%s", (case_id,))
