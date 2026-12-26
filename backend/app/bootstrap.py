@@ -7,13 +7,17 @@ sys.path.insert(0, str(BACKEND))
 
 from app.config import settings
 from app.db import connection
+from app.fdw import configure_all_fdw
+import psycopg
 from app.security import hash_password
 
 MIGRATIONS = BACKEND / "migrations"
 
 
 def apply_migrations(city: str) -> None:
-    with connection(city) as conn:
+    if not settings.admin_databases.get(city):
+        raise RuntimeError(f"DATABASE_ADMIN_URL_{city.upper()} is required for schema migrations")
+    with psycopg.connect(settings.admin_databases[city]) as conn:
         conn.execute("""
             create table if not exists schema_migrations (
                 version text primary key,
@@ -44,6 +48,9 @@ def apply_migrations(city: str) -> None:
 
 
 def ensure_admin() -> None:
+    missing_admin_urls = [city for city, url in settings.admin_databases.items() if not url]
+    if missing_admin_urls:
+        raise SystemExit("Configure DATABASE_ADMIN_URL for: " + ", ".join(missing_admin_urls))
     email = os.getenv("DEFAULT_ADMIN_EMAIL", "admin@paktrace.local").strip().lower()
     password = os.getenv("DEFAULT_ADMIN_PASSWORD", "")
     if len(password) < 14:
@@ -71,6 +78,8 @@ def ensure_admin() -> None:
             "Administrator identity differs between city databases. "
             "Stop here and reconcile account IDs before enabling sign-in."
         )
+    configure_all_fdw(settings.admin_databases, settings.databases)
+    print("postgres_fdw: cross-city foreign schemas and global views configured")
 
 
 if __name__ == "__main__":
