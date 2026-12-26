@@ -12,6 +12,7 @@
 - Restricted startup configuration to explicit CORS origins, a bounded access-token lifetime, a sufficiently long signing key and PostgreSQL connection URLs.
 - Removed raw database exception messages from public node-health responses.
 - Added global People and Evidence directory API routes with bounded per-node reads and explicit unavailable-node metadata.
+- Added an opt-in deterministic fictional seed script for all three city databases.
 - Replaced the People and Evidence explanatory screens with live directory views.
 - Added append-only evidence custody registration and transfer events. Transfers lock the evidence row and record the previous and new handler.
 - Added custody history to case detail and current handler to the evidence directory.
@@ -45,7 +46,7 @@ No VPS services, PostgreSQL clusters, Nginx configuration or unrelated websites 
 3. Configure least-privilege migration and application database roles without exposing PostgreSQL publicly.
 4. Implement and verify postgres_fdw foreign servers, mappings, foreign tables and bounded cross-city queries.
 5. Define the final logical replication topology, monitoring, lag reporting, conflict policy and reseed procedure.
-6. Add database-backed fragmentation ownership, disjointness and reconstruction checks with explicit statements about what can and cannot be proven.
+6. Extend fragmentation checks with an independent authoritative registry if the academic requirement demands proof of records missing from all fragments.
 7. Add robust partial/unavailable states to all global dashboard, case, audit and database-inspection APIs.
 8. Complete distributed transaction status visibility and run participant-failure and process-crash recovery tests.
 9. Complete remaining investigation workflows, account provisioning and role-matrix coverage.
