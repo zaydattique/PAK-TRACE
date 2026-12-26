@@ -1,6 +1,6 @@
 # API Contract
 
-This is the route inventory in the current implementation branch. It is a working baseline, not a guarantee that all endpoints are secure or production-ready. The Phase 2 implementation must add automated contract tests and update this document when behaviour changes.
+This is the route inventory for the current implementation branch. It is a working contract and must be updated with any route or response change. Automated PostgreSQL integration tests are defined in backend/tests; the GitHub Actions run status is tracked in docs/PHASE2_STATUS.md.
 
 ## Conventions
 
@@ -10,8 +10,8 @@ This is the route inventory in the current implementation branch. It is a workin
 - Login returns an access token and a user summary. The token is bound to the city node where the account was verified; if that node is unavailable, authenticated requests return 503 rather than silently authenticating against a different node.
 - City identifiers are lowercase: lahore, karachi, islamabad.
 - Database writes must target the case's authoritative city node.
-- Errors currently use FastAPI HTTP error responses. Phase 2 should standardize a stable error envelope without exposing SQL, credentials or stack traces.
-- Lists must be paginated and have explicit maximum limits.
+- Errors use FastAPI HTTP responses. Structured error details are used for partial-node and distributed-transaction failures; raw SQL, credentials and stack traces must never be returned.
+- Cross-node list responses use bounded limits and return items, complete and unavailable_nodes where applicable. Cursor pagination is not implemented; collection limits remain explicit.
 
 ## Authentication
 
@@ -59,7 +59,7 @@ Case creation fields: title, case_number, city, category, priority and summary. 
 |---|---|---|---|
 | GET | /api/audit | Authenticated | Return recent audit events; optional city and limit |
 | GET | /api/database/fragmentation | Authenticated | Return per-node counts and unavailable states for cases, case_people and evidence |
-| GET | /api/database/fragmentation/verify | Authenticated | Check node ownership, observed fragment disjointness, derived-parent integrity and union counts; documents its inability to detect records missing from every node |
+| GET | /api/database/fragmentation/verify | Authenticated | Compare case fragments with the per-city case registry; check ownership, disjointness and derived-parent integrity |
 | GET | /api/database/fdw?kind=cases%7Cpeople%7Cevidence | Authenticated | Run bounded source-attributed cross-city reads through the available FDW coordinator; returns partial/unavailable nodes |
 | GET | /api/database/replication/verify | Admin | Compare actual reference_catalog rows on Karachi/Islamabad with Lahore and report publication, WAL sender, slot and apply-worker state |
 | GET | /api/database/replication | Admin | Inspect PostgreSQL publications, subscriptions, apply workers, WAL senders and replication slots with per-node unavailable states |
@@ -76,13 +76,10 @@ The fragmentation verification endpoint compares each city's cases with a separa
 | GET | /api/distributed/transactions | Admin | Inspect durable coordinator journal entries and in-doubt decisions |
 | POST | /api/distributed/recover?city={city}&gid={gid}&decision={commit\|rollback} | Admin | Attempt recovery of one prepared transaction |
 
-The implementation writes the transaction journal to every participant before prepare and records the commit/rollback decision across participant journals before finalization. PREPARE/COMMIT/ROLLBACK PREPARED statements use a fixed command allowlist and safely quoted GIDs outside transaction blocks. Recovery consults participant journals, can proceed from a surviving participant when the original coordinator is unavailable, and cannot override a durable decision. If no durable decision exists and any participant is unreachable, recovery waits rather than guessing. PostgreSQL process-crash and participant-outage integration tests are still required.
+The implementation writes the transaction journal to every participant before prepare and records the commit/rollback decision across participant journals before finalization. PREPARE/COMMIT/ROLLBACK PREPARED statements use a fixed command allowlist and safely quoted GIDs outside transaction blocks. Recovery consults participant journals, can proceed from a surviving participant when the original coordinator is unavailable, and cannot override a durable decision. If no durable decision exists and any participant is unreachable, recovery waits rather than guessing. Integration tests now exercise prepared commit, prepare-failure rollback, recovery of an interrupted prepare and recovery when the original coordinator database is unavailable. The current CI run must pass before those behaviours are treated as verified.
 
 ## Remaining Phase 2 contract work
 
-1. Standardize response schemas and error codes.
-2. Add pagination cursors or bounded page/limit semantics to every collection.
-3. Add role matrix tests for every protected route.
-4. Add independent authoritative completeness registry if the academic marking rubric requires proof of missing-from-all-nodes records.
-5. Add end-to-end PostgreSQL tests for FDW, logical replication, concurrency and prepared-transaction recovery.
-6. Add OpenAPI snapshot/contract tests and keep this file synchronized with the generated API.
+1. Add cursor pagination if expected dataset sizes exceed current bounded limits.
+2. Expand the role matrix to every protected route and add OpenAPI snapshot/contract tests.
+3. Keep this file synchronized with generated OpenAPI and integration-test behaviour.
