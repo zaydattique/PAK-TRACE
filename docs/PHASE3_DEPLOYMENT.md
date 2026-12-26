@@ -1,91 +1,105 @@
-# Phase 3 | VPS release and presentation
+# Phase 3 | VPS release and final acceptance
 
-## Current state
+## Release state
 
-Phase 2 is complete and its CI passed on commit `55c5d0c3dda156ef36042525b1e09cd9a9324f08`. Phase 3 is now active. This document is the release runbook; it does not claim a live deployment.
+PAK-TRACE is implemented on the existing draft PR #1, branch `implementation/core`. The latest inspected head was `a7798a32aaa5474fcc967c610a27a82fb66f5e07`; GitHub Actions run #335 passed on that head. Before deployment, fetch the latest PR head and require a successful CI run for that exact SHA. Deploy no moving branch and no commit whose CI result is stale.
 
-Target host: existing shared Ubuntu 24.04 VPS `threezero-main`. Public hostname: `paktrace.loop3zero.site`, a dedicated subdomain under the existing Loop3zero domain. It also serves five unrelated production websites, including Loop3zero. PAK-TRACE must be isolated and must not modify those sites or the host's primary PostgreSQL cluster.
+Target host: shared Ubuntu 24.04.4 VPS `threezero-main`. Public hostname: `paktrace.loop3zero.site`, a dedicated subdomain under Loop3zero. The operator confirmed the DNS A record resolves to `104.207.92.140`. Do not change the apex domain, Loop3zero website, existing virtual hosts or unrelated DNS records.
 
-## Hard deployment boundaries
+## Verified preflight and backup state
 
+Read-only checks on 2026-12-26 observed:
+
+- Nginx active and `nginx -t` successful.
+- PostgreSQL 16 clusters `paktrace1`, `paktrace2`, `paktrace3` online on loopback ports 5541, 5542 and 5543.
+- The separate host PostgreSQL main cluster on 5432 was online and must remain untouched.
+- All three PAK-TRACE clusters reported `wal_level=logical`, `max_prepared_transactions=20`, `max_replication_slots=5` and `max_wal_senders=5`.
+- The `paktrace` database existed on all three nodes and was approximately 7.5 MB on each.
+- Ports 18510 and 18511 were free; `/opt/paktrace` and `/etc/paktrace` were absent.
+- Root filesystem had 1.9 GB free (92% used); RAM was 1.9 GiB with about 973 MiB available; swap had about 619 MiB free.
+
+The operator created custom-format backups at `/var/backups/paktrace/lahore.dump`, `karachi.dump` and `islamabad.dump`. `pg_restore -l` successfully read all three archives. Keep these files unchanged through deployment and verify disk headroom again before installing dependencies.
+
+The old manually created smoke-test objects are known: Lahore has `paktrace.paktrace_demo_pub` publication and `paktrace.replication_demo` table; Karachi has `paktrace_demo_sub` subscription and the replicated table; Islamabad has no such table. The one test row is fictional. These are not the application's production replication topology.
+
+## Hard safety boundaries
+
+- Use only PostgreSQL clusters on ports 5541, 5542 and 5543.
+- Never modify, restart, or connect PAK-TRACE setup scripts to the host's primary PostgreSQL cluster on 5432.
+- Keep all database listeners loopback-only.
 - Use a dedicated `paktrace` Unix account, `/opt/paktrace` application tree and `/etc/paktrace` secrets.
-- Use the existing PAK-TRACE PostgreSQL 16 clusters only: ports 5541, 5542 and 5543. Keep them loopback-only.
-- Never modify or restart PostgreSQL on port 5432.
-- Never run global package upgrades, broad process kills, disk cleanup, or edits to unrelated Nginx sites.
-- Do not change PostgreSQL configuration automatically. If replication slots, WAL senders, `wal_level`, or prepared-transaction settings are insufficient, stop and plan a controlled change.
-- Keep PR #1 open and draft until live release checks pass. Deploy the exact tested commit, not an unreviewed moving branch.
-- Keep bootstrap-only administrator URLs and replication credentials out of the API runtime environment. Delete the temporary bootstrap environment only after successful provisioning and a separately verified recovery backup.
-- Do not put passwords or secret values in shell history, GitHub, logs, screenshots or chat.
+- Never edit existing Nginx site files, stop unrelated services, kill broad process groups, upgrade global packages, or clean unrelated disk contents.
+- Keep bootstrap administrator URLs and replication credentials out of the runtime environment.
+- Do not seed fictional records into the deployed instance unless explicitly required for a verified presentation scenario. The application must start with the actual application schema and an administrator account, not a pre-filled sample dataset.
+- Keep PR #1 open and draft until live acceptance is complete.
 
-## Step 1: read-only VPS preflight
+## Step 1: recheck capacity and boundaries
 
-Before cloning, run this read-only command from PowerShell or a terminal:
+Run the read-only `scripts/vps-preflight.sh` after cloning, or run equivalent read-only host checks before cloning. Confirm Nginx is valid, all three city clusters are healthy, 5432 remains the separate main cluster, 18510 is free, and the dedicated application/config paths do not already exist.
 
-```bash
-ssh root@104.207.92.140 "hostname; date -Is; df -h /; free -h; pg_lsclusters; systemctl is-active nginx; nginx -t; ss -lntp | grep -E ':(80|443|5432|5541|5542|5543|18510|18511)\\b' || true; for u in postgresql@16-paktrace1 postgresql@16-paktrace2 postgresql@16-paktrace3 paktrace-api; do systemctl is-active \$u 2>/dev/null || true; done; ls -ld /opt/paktrace /etc/paktrace 2>/dev/null || true"
-```
+Because the host has limited disk and memory headroom, do not run parallel builds or install unnecessary packages. Use the committed Python requirements and npm lockfile. Do not upgrade system Python, Node.js, npm, PostgreSQL or Nginx.
 
-After the repository is cloned, the full read-only `scripts/vps-preflight.sh` can be run with `sudo bash /opt/paktrace/app/scripts/vps-preflight.sh`. It reports the same host resources, cluster state, relevant listeners, Nginx syntax and PAK-TRACE paths/services. It does not install, write, restart or stop anything.
+## Step 2: create secrets locally
 
-Review the complete output before continuing. Stop if disk headroom is insufficient, a candidate port is occupied, a PAK-TRACE cluster is unhealthy, or Nginx is already invalid. Do not try to fix unrelated host problems as part of this deployment.
+Create `/etc/paktrace/bootstrap.env` from `.env.example` and `/etc/paktrace/paktrace.env` from `deploy/paktrace-runtime.env.example`. Generate unique strong secrets locally. Bootstrap settings must map exactly to the three local `paktrace` databases on ports 5541, 5542 and 5543.
 
-## Step 2: deployment inputs
+The runtime file contains only:
+- `SECRET_KEY`
+- `CORS_ORIGINS=https://paktrace.loop3zero.site`
+- `DATABASE_URL_LAHORE`, `DATABASE_URL_KARACHI`, `DATABASE_URL_ISLAMABAD`
+- `DATABASE_MONITOR_URL_LAHORE`, `DATABASE_MONITOR_URL_KARACHI`, `DATABASE_MONITOR_URL_ISLAMABAD`
 
-The selected hostname is `paktrace.loop3zero.site`. Create a dedicated DNS A record for this subdomain pointing to the VPS address `104.207.92.140`; do not change the apex `loop3zero.site` record or any existing Loop3zero DNS records. Check for an existing A/AAAA/CNAME record first and resolve any conflict before changing DNS. HTTPS issuance requires the subdomain to resolve to this VPS; do not expose the application on an unencrypted public port.
+The temporary bootstrap file additionally contains the three `DATABASE_ADMIN_URL_*` values, `PAKTRACE_REPLICATION_PASSWORD`, `DEFAULT_ADMIN_EMAIL` and `DEFAULT_ADMIN_PASSWORD`. Restrict it to the deployment account and remove it after successful provisioning and a separately verified recovery copy. Never paste secrets into chat or commit them.
 
-Generate secrets locally with a password manager or a cryptographically secure generator. Prepare:
-- A runtime environment file based on `deploy/paktrace-runtime.env.example`.
-- A temporary bootstrap file based on `.env.example`, containing the three local PostgreSQL administrator URLs, application and monitor URLs, a unique replication password and a strong initial administrator password.
-- A verified backup/recovery plan for all three PAK-TRACE databases before applying or changing schema.
+## Step 3: deploy the exact tested application
 
-Never send these files or secret values through chat. Create them directly on the VPS with restrictive permissions.
+Fetch the current PR #1 head and verify its exact SHA has a successful CI run. Do not deploy based only on the older Phase 2 SHA or a branch name.
 
-## Step 3: clone and provision
+Create the dedicated service account and directories without overwriting an existing path. Check out the verified commit into `/opt/paktrace/app`. Create `/opt/paktrace/shared` with ownership restricted to the service account.
 
-Use a clean dedicated path. Do not overwrite an existing `/opt/paktrace`. Fetch the exact Phase 2 tested commit `55c5d0c3dda156ef36042525b1e09cd9a9324f08` from the existing PR branch after confirming it is still the approved release head. Inspect the working tree and commit before running bootstrap.
+Run `scripts/bootstrap.sh` as the service account with `PAKTRACE_BOOTSTRAP_ENV_FILE=/etc/paktrace/bootstrap.env`. This provisions restricted application and monitoring logins, applies migrations 001–007, creates the admin account, configures FDW and configures the final reference-catalog publication/subscriptions. Bootstrap must not change PostgreSQL cluster configuration or restart PostgreSQL.
 
-Create the `paktrace` service account and owned directories. Build the Python virtual environment and frontend from the committed lockfile. Run `scripts/provision-db-roles.py` and `backend/app/bootstrap.py` through the documented bootstrap script only after confirming the three database URLs map to ports 5541/5542/5543 and the three database names are exactly `paktrace`.
+Build the frontend from the committed lockfile with `scripts/build-frontend.sh`. If disk space becomes insufficient, stop; do not delete unrelated files or backups to make room.
 
-Bootstrap requires:
-- PostgreSQL 16 and all three PAK-TRACE clusters online.
-- Lahore logical replication prerequisites and sufficient slots/senders.
-- `max_prepared_transactions > 0` on every city cluster.
-- An independently verified backup.
-- A strong initial admin password and unique replication secret.
+## Step 4: verify production replication, then retire the old smoke test
 
-Bootstrap does not rewrite PostgreSQL configuration or restart clusters. Stop if prerequisites are not satisfied.
+Before removing the legacy objects, verify that Lahore has publication `paktrace_reference_pub`, Karachi has enabled subscription `paktrace_reference_karachi`, Islamabad has enabled subscription `paktrace_reference_islamabad`, and both subscriber workers are running. Compare the full `public.reference_catalog` contents on all three nodes and confirm the expected reference rows are present.
 
-## Step 4: private API and separate Nginx site
+Only after that verification:
+1. Drop `paktrace_demo_sub` on Karachi so its old publisher slot can be released.
+2. Drop `paktrace_demo_pub` on Lahore.
+3. Drop only `paktrace.replication_demo` on Lahore and Karachi.
+4. Confirm the new production subscriptions and reference rows remain healthy.
 
-Install `deploy/paktrace-api.service` as `/etc/systemd/system/paktrace-api.service`, with the runtime-only file at `/etc/paktrace/paktrace.env`. Confirm the API binds only to `127.0.0.1:18510`.
+Do not drop the `paktrace` schema, any database, any role used by the application, or any PostgreSQL cluster. Islamabad has no legacy table to remove. Keep the pre-bootstrap backups until the complete live acceptance suite passes.
 
-Copy `deploy/nginx-paktrace.conf` to a new `/etc/nginx/sites-available/paktrace` file and replace its example hostname with `paktrace.loop3zero.site`. Enable only this new site. Do not edit the default site or any existing virtual host. Run `nginx -t` before reload. Configure HTTPS using the host's established certificate process after DNS is verified.
+## Step 5: install isolated services
 
-## Step 5: live verification
+Install `deploy/paktrace-api.service` as `/etc/systemd/system/paktrace-api.service`, with `/etc/paktrace/paktrace.env`. The API must listen only on `127.0.0.1:18510`.
 
-Capture the timestamp, exact commit SHA and command output for each check:
-- systemd API active and loopback-only listener.
-- HTTPS frontend and API health.
-- administrator sign-in, investigator/reviewer permissions and logout.
-- create/search case, person, evidence and custody transfer using fictional data.
-- all three city DBs, FDW source attribution and partial-node handling.
-- replication publisher/subscriber convergence and worker state.
-- fragmentation/reconstruction and derived-parent integrity.
-- MVCC/row-lock and 2PC commit, rollback and in-doubt recovery.
-- logs contain no secrets or real personal data.
-- at least two independent devices complete core workflows.
-- all five unrelated websites pass their baseline checks before and after deployment.
+Copy `deploy/nginx-paktrace.conf` to a new `/etc/nginx/sites-available/paktrace` file. It is configured for `paktrace.loop3zero.site`. Enable only this new site. Run `nginx -t` before reloading Nginx. Obtain HTTPS using the host's established certificate process. Do not change the Loop3zero apex site or existing virtual hosts.
 
-Do not mark any check passed without captured evidence from this deployment.
+## Step 6: final acceptance
 
-## Step 6: rollback
+Capture timestamp, deployed SHA and evidence for:
+- HTTPS frontend and API health; API process and listener are loopback-only.
+- Administrator sign-in, investigator/reviewer permissions, account management and logout.
+- Case creation/search/status, people, evidence, custody transfers, assignments, notes and audit.
+- Three independent city databases and live health/degraded-node handling.
+- FDW cross-city queries with source attribution and partial results.
+- Production reference-catalog replication publisher, both subscribers, worker state and data convergence.
+- Fragmentation ownership, disjointness, completeness and derived-parent integrity.
+- MVCC/row-lock behaviour and 2PC commit, rollback and in-doubt recovery.
+- Logs contain no credentials or real personal data.
+- Core workflows on at least two independent devices.
+- Baseline and post-deployment checks for all five unrelated websites.
 
-Keep the previous application release intact. On a failed application release, stop only `paktrace-api.service`, restore the previous PAK-TRACE release and its matching runtime config, then restart only that unit and recheck health. Do not roll back schema migrations by deleting data or dropping tables. Database restore is a separate operator-approved recovery procedure using the verified backups.
+Do not claim a check passed without captured evidence from this deployment.
 
-## Current blocker
+## Rollback
 
-No remote SSH/shell execution channel is connected to this ChatGPT session. Therefore no command has been run on the VPS and no live deployment is claimed. The operator must run the read-only preflight first. The public hostname is also not yet confirmed.
+For an application failure, stop only `paktrace-api.service`, restore the previous PAK-TRACE application release and matching runtime file, then restart only that unit and verify health. Do not delete databases or reverse migrations by dropping tables. Database restoration is a separate, explicitly approved recovery operation using the verified backups.
 
-## Presentation deliverables after live verification
+## Current deployment boundary
 
-Generate the report, slides, viva guide, screenshot guide and reproducible test record only from the actual deployed build and captured evidence. Never fabricate screenshots, results or performance claims.
+The repository and PR can be updated and CI can be checked through GitHub. This ChatGPT session has no SSH/shell execution channel, so it cannot create VPS files, run migrations, configure systemd/Nginx, or issue certificates directly. The VPS has not yet received the application deployment. Do not represent the application as live until the operator has run the release steps and captured the acceptance evidence above.

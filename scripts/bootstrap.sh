@@ -9,7 +9,6 @@ set -a
 set +a
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -r backend/requirements.txt
+python -m pip install -r backend/requirements.txt
 python scripts/provision-db-roles.py
 python backend/app/bootstrap.py
