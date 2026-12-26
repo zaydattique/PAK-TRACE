@@ -65,3 +65,13 @@ Do not edit historical entries to make old work appear more complete. Append a c
 - Not verified: no Python install, pytest, frontend typecheck/build, database integration test, security scan or VPS command was run in this documentation-only step.
 - Host impact: none. No VPS services, PostgreSQL clusters or Nginx configuration were changed.
 - Resulting code/documentation commit: recorded by the commit containing this history entry.
+
+### 2026-12-26 | Phase 2 implementation foundation
+
+- Starting branch head: fc835acad07bf988be4dbb557ed72c2af3e3a810. Main was re-fetched and compared before edits; PR #1 remained open, draft, mergeable and 0 commits behind main at that check.
+- Changed: added checksum-tracked SQL migrations and legacy custody-history backfill; replaced bootstrap schema execution with a migration runner; bound JWT sessions to the account city node; hardened startup configuration and public health error output; added global People/Evidence APIs and live directory screens; added append-only custody transfer events and case-detail custody history; journaled prepared transactions with safely quoted utility statements and coordinator-led recovery; pinned direct dependency versions; added initial backend unit tests.
+- Main code changes were committed in the same existing implementation/core branch and PR #1. See docs/PHASE2_STATUS.md for the exact feature inventory and remaining work.
+- Verification: repository contents were reviewed after writes. No Python tests, frontend typecheck/build, PostgreSQL migrations, 2PC integration tests, FDW/replication tests, browser tests or deployment were run. No check is claimed as passed.
+- Not verified: frontend lockfile generation, database least-privilege role provisioning, final replication/FDW architecture, full fragmentation proofs and complete global API outage handling.
+- Host impact: none. No VPS commands were run; all PostgreSQL clusters, Nginx sites and unrelated applications were left untouched.
+- Code/documentation head before this history entry: 4420929f66b3ab22b99f8bfe1051e18a15dd2d20.
