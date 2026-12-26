@@ -40,9 +40,16 @@ class NoteCreate(BaseModel):
 class UserCreate(BaseModel):
     name: str = Field(min_length=2, max_length=120)
     email: EmailStr
-    password: str = Field(min_length=14, max_length=128)
+    password: str = Field(min_length=14, max_length=72)
     role: str = Field(pattern="^(investigator|reviewer)$")
     city: str
+
+    @field_validator("password")
+    @classmethod
+    def validate_bcrypt_password_length(cls, value: str) -> str:
+        if len(value.encode("utf-8")) > 72:
+            raise ValueError("Password must not exceed 72 UTF-8 bytes")
+        return value
 
 
 class AssignmentCreate(BaseModel):
