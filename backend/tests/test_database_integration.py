@@ -210,3 +210,19 @@ def test_user_provisioning_and_case_assignment_workflows():
             conn.execute("delete from case_registry where case_id=%s", (case_id,))
         with admin_db("karachi") as conn:
             conn.execute("delete from app_users where lower(email)=lower(%s)", (email,))
+
+
+def test_application_role_cannot_mutate_audit_or_custody_history():
+    with admin_db("lahore") as conn:
+        privileges = conn.execute(
+            """
+            select
+                has_table_privilege('paktrace_app','audit_events','INSERT'),
+                has_table_privilege('paktrace_app','audit_events','UPDATE'),
+                has_table_privilege('paktrace_app','audit_events','DELETE'),
+                has_table_privilege('paktrace_app','evidence_custody_events','INSERT'),
+                has_table_privilege('paktrace_app','evidence_custody_events','UPDATE'),
+                has_table_privilege('paktrace_app','evidence_custody_events','DELETE')
+            """
+        ).fetchone()
+    assert privileges == (True, False, False, True, False, False)
