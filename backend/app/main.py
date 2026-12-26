@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, EmailStr
 from .config import settings
 from .db import CITIES, connection, prepared_transaction_command
-from .security import current_user, require_roles, verify_password, issue_token
+from .security import current_user, require_roles, verify_password, issue_token, hash_password
 
 app = FastAPI(title=settings.app_name, version="1.0.0")
 app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_credentials=True, allow_methods=["GET","POST","PATCH"], allow_headers=["Authorization","Content-Type"])
@@ -36,6 +36,19 @@ class EvidenceCreate(BaseModel):
 
 class NoteCreate(BaseModel):
     body: str = Field(min_length=2, max_length=4000)
+
+class UserCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    email: EmailStr
+    password: str = Field(min_length=14, max_length=128)
+    role: str = Field(pattern="^(investigator|reviewer)$")
+    city: str
+
+
+class AssignmentCreate(BaseModel):
+    assignee_email: EmailStr
+    notes: str = Field(default="", max_length=2000)
+
 
 class CustodyTransfer(BaseModel):
     to_handler: str = Field(min_length=2, max_length=160)
