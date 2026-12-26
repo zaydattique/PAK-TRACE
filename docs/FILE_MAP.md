@@ -14,6 +14,11 @@ This map describes the current implementation branch. Update it whenever a major
 
 ## Backend
 
+- backend/migrations/: ordered, checksum-verified PostgreSQL schema migrations.
+- backend/tests/: backend security, configuration and migration unit tests.
+
+## Backend
+
 | Path | Responsibility |
 |---|---|
 | backend/app/main.py | FastAPI application, request models, routes, business workflows and health endpoints |
