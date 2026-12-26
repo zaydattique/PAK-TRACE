@@ -45,6 +45,11 @@ def configure_node_fdw(admin_conn, local_app_user: str, remote_urls: dict[str, s
             )
         )
         admin_conn.execute(
+            sql.SQL("grant usage on foreign server {} to {}").format(
+                sql.Identifier(server), sql.Identifier(local_app_user)
+            )
+        )
+        admin_conn.execute(
             sql.SQL(
                 "create user mapping if not exists for {} server {} options (user {}, password {})"
             ).format(
