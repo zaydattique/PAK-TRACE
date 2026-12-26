@@ -74,15 +74,16 @@ def configure_replication(admin_urls: dict[str, str], app_urls: dict[str, str], 
             )
         )
         publisher.execute("grant select on reference_catalog to paktrace_repl")
-        publisher.executemany(
-            """
-            insert into reference_catalog(code, label, category)
-            values (%s, %s, %s)
-            on conflict(code) do update
-            set label=excluded.label, category=excluded.category, active=true, updated_at=now()
-            """,
-            REFERENCE_ROWS,
-        )
+        for row in REFERENCE_ROWS:
+            publisher.execute(
+                """
+                insert into reference_catalog(code, label, category)
+                values (%s, %s, %s)
+                on conflict(code) do update
+                set label=excluded.label, category=excluded.category, active=true, updated_at=now()
+                """,
+                row,
+            )
         publication = publisher.execute(
             "select 1 from pg_publication where pubname=%s",
             (PUBLICATION,),
