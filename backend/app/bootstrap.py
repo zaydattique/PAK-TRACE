@@ -44,6 +44,7 @@ create table if not exists case_notes (
  body text not null, author_id bigint references app_users(id), author_name text not null,
  created_at timestamptz not null default now()
 );
+create table if not exists distributed_records (gid text primary key, label text not null, value text not null, coordinator text not null, created_by bigint, created_at timestamptz not null default now());
 create table if not exists audit_events (
  id bigserial primary key, actor_id bigint, actor_name text not null, action text not null,
  entity_type text not null, entity_id text not null, detail text not null default '',

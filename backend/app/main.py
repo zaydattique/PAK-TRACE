@@ -170,3 +170,77 @@ def fragmentation(user=Depends(current_user)):
             counts={t:conn.execute(f"select count(*) as n from {t}").fetchone()["n"] for t in ("cases","case_people","evidence")}
             result.append({"city":city,"counts":counts})
     return result
+
+
+class DistributedWrite(BaseModel):
+    label: str = Field(min_length=2, max_length=120)
+    value: str = Field(min_length=1, max_length=2000)
+    participants: list[str] = Field(min_length=2, max_length=3)
+
+@app.post("/api/distributed/two-phase-commit")
+def two_phase_commit(data: DistributedWrite, user=Depends(require_roles("admin"))):
+    participants=list(dict.fromkeys(data.participants))
+    if len(participants)<2 or any(node not in CITIES for node in participants):
+        raise HTTPException(400,"Choose at least two valid city nodes")
+    gid="pt_"+uuid4().hex
+    prepared=[]
+    try:
+        import psycopg
+        for node in participants:
+            conn=psycopg.connect(settings.databases[node],autocommit=True)
+            try:
+                conn.execute("begin")
+                conn.execute("insert into distributed_records(gid,label,value,coordinator,created_by) values(%s,%s,%s,%s,%s)",(gid,data.label,data.value,node,user["id"]))
+                conn.execute("prepare transaction %s",(gid+"_"+node,))
+                prepared.append(node)
+            finally:
+                conn.close()
+        for node in prepared:
+            with connection(node) as conn:
+                conn.execute("commit prepared %s",(gid+"_"+node,))
+        return {"gid":gid,"decision":"committed","participants":participants}
+    except Exception as exc:
+        unresolved=[]
+        for node in prepared:
+            try:
+                with connection(node) as conn:
+                    conn.execute("rollback prepared %s",(gid+"_"+node,))
+            except Exception:
+                unresolved.append(node)
+        raise HTTPException(503,{"message":"Distributed transaction needs recovery review","gid":gid,"prepared":prepared,"unresolved":unresolved,"cause":str(exc).splitlines()[0][:180]})
+
+@app.get("/api/distributed/prepared")
+def prepared_transactions(user=Depends(require_roles("admin"))):
+    result=[]
+    for node in CITIES:
+        try:
+            with connection(node) as conn:
+                rows=conn.execute("select gid,prepared,owner,database from pg_prepared_xacts where database=current_database()").fetchall()
+                result.extend([{**row,"city":node,"prepared":row["prepared"].isoformat()} for row in rows])
+        except Exception as exc:
+            result.append({"city":node,"error":str(exc).splitlines()[0][:150]})
+    return result
+
+@app.post("/api/distributed/recover")
+def recover_prepared(city:str,gid:str,decision:str,user=Depends(require_roles("admin"))):
+    if city not in CITIES or decision not in ("commit","rollback"):
+        raise HTTPException(400,"Invalid city or recovery decision")
+    if not gid.startswith("pt_") or len(gid)>100:
+        raise HTTPException(400,"Invalid transaction identifier")
+    with connection(city) as conn:
+        exists=conn.execute("select gid from pg_prepared_xacts where gid=%s and database=current_database()",(gid,)).fetchone()
+        if not exists: raise HTTPException(404,"Prepared transaction not found")
+        conn.execute(("commit prepared " if decision=="commit" else "rollback prepared ")+"%s",(gid,))
+        conn.execute("insert into audit_events(actor_id,actor_name,action,entity_type,entity_id,detail) values(%s,%s,%s,'distributed_transaction',%s,%s)",(user["id"],user["name"],"transaction."+decision,gid,city))
+    return {"success":True,"gid":gid,"city":city,"decision":decision}
+
+@app.get("/api/database/replication")
+def replication_state(user=Depends(current_user)):
+    output=[]
+    for node in CITIES:
+        with connection(node) as conn:
+            pubs=conn.execute("select pubname from pg_publication").fetchall()
+            subs=conn.execute("select subname,subenabled from pg_subscription").fetchall()
+            workers=conn.execute("select subname, received_lsn::text, latest_end_lsn::text, latest_end_time from pg_stat_subscription").fetchall()
+            output.append({"city":node,"publications":[x["pubname"] for x in pubs],"subscriptions":[x["subname"] for x in subs],"workers":[{**x,"latest_end_time":x["latest_end_time"].isoformat() if x["latest_end_time"] else None} for x in workers]})
+    return output
