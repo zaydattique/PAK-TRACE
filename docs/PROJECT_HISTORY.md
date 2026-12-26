@@ -57,3 +57,11 @@ Phase 1 documentation work is complete only when this entry is updated by the co
 - Host impact: none, or exact scoped changes
 
 Do not edit historical entries to make old work appear more complete. Append a correction with its date and evidence.
+### 2026-12-26 | Phase 1 specification and handover
+
+- Commit before this history entry: b1ef4aab4936c105180dd52595c0986449f376dc
+- Changed: added AGENTS.md, docs/FILE_MAP.md, docs/API_CONTRACT.md and docs/PROJECT_HISTORY.md; revised README.md, docs/PROJECT_PLAN.md and docs/ARCHITECTURE.md to align with the actual Psycopg implementation and three-phase delivery plan.
+- Verification: fetched and reviewed the current PR branch files through the GitHub repository connector; confirmed the documented route inventory against backend/app/main.py and the file map against the current tree.
+- Not verified: no Python install, pytest, frontend typecheck/build, database integration test, security scan or VPS command was run in this documentation-only step.
+- Host impact: none. No VPS services, PostgreSQL clusters or Nginx configuration were changed.
+- Resulting code/documentation commit: recorded by the commit containing this history entry.
