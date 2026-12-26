@@ -7,7 +7,7 @@
 **Course:** Advance Database Management  
 **Course reference:** CS-3102-CS-261-BS-CS-5C
 
-PAK-TRACE is an academic investigation-management system demonstrating how three independent city databases can support local case work and cross-city intelligence without treating the databases as one shared database.
+PAK-TRACE is an academic investigation-management application designed to demonstrate how three independent city databases can support local case work and cross-city intelligence without pretending they are one shared database.
 
 | Node | City | PostgreSQL port |
 |---|---|---:|
@@ -15,32 +15,38 @@ PAK-TRACE is an academic investigation-management system demonstrating how three
 | Node 2 | Karachi | 5542 |
 | Node 3 | Islamabad | 5543 |
 
-Each node owns its local records. Cross-city reads use PostgreSQL foreign data wrappers. Logical replication is reserved for explicitly selected replicated data. Distributed commit exercises use PostgreSQL prepared transactions. The application must display verified database state, not simulated status labels.
+Each node owns its local records. The target design uses postgres_fdw for selected cross-city reads, logical replication for explicitly selected shared data, and PostgreSQL prepared transactions for distributed commit demonstrations. The application must display verified database state, not simulated status labels.
 
-## Project status
+## Current status
 
-Documentation-first setup is in progress. The shared VPS already has three PostgreSQL 16 clusters and a verified Lahore-to-Karachi logical replication path for an initial replication table. This does not mean the full application or all distributed workflows are complete. Completion claims must be backed by tests and live verification.
+PR #1 is the active draft implementation. Phase 1 project specification and agent handover documentation are being completed on the existing branch. The current code is an implementation baseline, not a finished or deployed system. Backend/frontend tests, repeatable migrations, FDW configuration, full replication design, distributed transaction recovery, security review and live deployment remain Phase 2/3 work.
+
+The host already has three PostgreSQL 16 city clusters and a Lahore-to-Karachi logical replication smoke test was previously observed. This does not establish that the complete distributed design is implemented or currently healthy. See docs/PROJECT_HISTORY.md and docs/OPERATIONS.md.
 
 ## Documentation
 
 - [Project plan](docs/PROJECT_PLAN.md)
 - [System architecture](docs/ARCHITECTURE.md)
 - [Database design](docs/DATABASE_DESIGN.md)
+- [API contract](docs/API_CONTRACT.md)
+- [Repository file map](docs/FILE_MAP.md)
 - [Operations and VPS deployment](docs/OPERATIONS.md)
 - [Security and code quality](docs/SECURITY_AND_QUALITY.md)
 - [Verification and presentation](docs/VERIFICATION_AND_PRESENTATION.md)
+- [Project history](docs/PROJECT_HISTORY.md)
+- [Agent instructions](AGENTS.md)
 
 ## Intended stack
 
-- Frontend: React, TypeScript, Vite and Tailwind CSS
-- Backend: Python 3.12, FastAPI, SQLAlchemy and Psycopg
+- Frontend: React, TypeScript and Vite
+- Backend: Python 3.12, FastAPI and Psycopg
 - Data: three independent PostgreSQL 16 instances
-- Database outcomes: horizontal and derived fragmentation, logical replication, postgres_fdw, MVCC, row locking, prepared transactions, failure detection and recovery
+- Database mechanisms: horizontal and derived fragmentation, logical replication, postgres_fdw, MVCC, row locking, prepared transactions, failure detection and recovery
 - Delivery: GitHub source, Linux VPS deployment, automated tests and documented presentation checks
 
 ## Data policy
 
-All people, cases, evidence, locations, identifiers and investigative events are fictional. This project is for academic demonstration, not operational policing. Never enter real criminal records or personal data. Never commit credentials, private keys, production environment files or database dumps containing secrets.
+All people, cases, evidence, locations, identifiers and investigative events must be fictional. This project is for academic demonstration, not operational policing. Never enter real criminal records or personal data. Never commit credentials, private keys, production environment files or database dumps containing secrets.
 
 ## Engineering rules
 
