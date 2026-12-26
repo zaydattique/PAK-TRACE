@@ -20,7 +20,7 @@ This is the route inventory in the current implementation branch. It is a workin
 | POST | /api/auth/login | Public | Verify email/password and issue a bearer token |
 | GET | /api/auth/me | Authenticated | Return the current account |
 
-Login request fields: email, password. Successful response fields: access_token, token_type and user. The current implementation searches the three city databases for an account. Account identity consistency across nodes must be addressed in Phase 2.
+Login request fields: email, password. Successful response fields: access_token, token_type and user. Login checks the city databases in order and issues a token bound to the node where the account was verified. The bootstrap runner verifies that the seeded administrator ID matches across all three nodes. General account provisioning and synchronization for other roles remain outstanding.
 
 ## Dashboard and health
 
