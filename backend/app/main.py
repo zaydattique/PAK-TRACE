@@ -1,0 +1,172 @@
+from datetime import datetime, timezone
+from uuid import uuid4
+from fastapi import FastAPI, Depends, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field, EmailStr
+from .config import settings
+from .db import CITIES, connection
+from .security import current_user, require_roles, verify_password, issue_token
+
+app = FastAPI(title=settings.app_name, version="1.0.0")
+app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_credentials=True, allow_methods=["GET","POST","PATCH"], allow_headers=["Authorization","Content-Type"])
+
+class Login(BaseModel):
+    email: EmailStr
+    password: str
+
+class CaseCreate(BaseModel):
+    title: str = Field(min_length=4, max_length=180)
+    case_number: str = Field(min_length=3, max_length=40)
+    city: str
+    category: str = "General"
+    priority: str = "medium"
+    summary: str = Field(default="", max_length=4000)
+
+class PersonCreate(BaseModel):
+    full_name: str = Field(min_length=2, max_length=160)
+    relationship: str = Field(pattern="^(suspect|witness|victim|other)$")
+    phone: str = Field(default="", max_length=40)
+    details: str = Field(default="", max_length=2000)
+
+class EvidenceCreate(BaseModel):
+    title: str = Field(min_length=2, max_length=180)
+    evidence_type: str = Field(min_length=2, max_length=80)
+    reference_code: str = Field(min_length=2, max_length=80)
+    description: str = Field(default="", max_length=3000)
+
+class NoteCreate(BaseModel):
+    body: str = Field(min_length=2, max_length=4000)
+
+def log_event(conn, actor, action, entity_type, entity_id, detail=""):
+    conn.execute("insert into audit_events(actor_id, actor_name, action, entity_type, entity_id, detail) values (%s,%s,%s,%s,%s,%s)",
+        (actor["id"], actor["name"], action, entity_type, str(entity_id), detail))
+
+@app.get("/api/health")
+def health():
+    nodes=[]
+    for city in CITIES:
+        try:
+            with connection(city) as conn:
+                row=conn.execute("select current_database() as database, current_setting('server_version') as version, now() as checked_at").fetchone()
+                nodes.append({"city":city,"status":"online","database":row["database"],"version":row["version"],"checked_at":row["checked_at"].isoformat()})
+        except Exception as exc:
+            nodes.append({"city":city,"status":"offline","error":str(exc).splitlines()[0][:160]})
+    return {"status":"online" if all(n["status"]=="online" for n in nodes) else "degraded","nodes":nodes}
+
+@app.post("/api/auth/login")
+def login(data: Login):
+    for city in CITIES:
+        with connection(city) as conn:
+            user=conn.execute("select id,name,email,role,active,password_hash from app_users where lower(email)=lower(%s)",(data.email,)).fetchone()
+            if user and user["active"] and verify_password(data.password,user["password_hash"]):
+                return {"access_token":issue_token(user),"token_type":"bearer","user":{"id":user["id"],"name":user["name"],"email":user["email"],"role":user["role"],"city":city}}
+    raise HTTPException(401,"Email or password is incorrect")
+
+@app.get("/api/auth/me")
+def me(user=Depends(current_user)):
+    return user
+
+@app.get("/api/dashboard")
+def dashboard(user=Depends(current_user)):
+    totals={"cases":0,"open":0,"evidence":0,"people":0}
+    recent=[]
+    for city in CITIES:
+        with connection(city) as conn:
+            c=conn.execute("select count(*) as total, count(*) filter (where status not in ('closed','archived')) as open from cases").fetchone()
+            totals["cases"]+=c["total"]; totals["open"]+=c["open"]
+            totals["evidence"]+=conn.execute("select count(*) as n from evidence").fetchone()["n"]
+            totals["people"]+=conn.execute("select count(*) as n from case_people").fetchone()["n"]
+            recent.extend([{**r,"city":city} for r in conn.execute("select id,case_number,title,status,priority,created_at from cases order by created_at desc limit 5").fetchall()])
+    recent.sort(key=lambda x:x["created_at"],reverse=True)
+    return {"totals":totals,"recent":[{**r,"created_at":r["created_at"].isoformat()} for r in recent[:8]],"user":user["name"]}
+
+@app.get("/api/cases")
+def list_cases(city: str|None=None, q: str="", status: str|None=None, limit:int=Query(100,ge=1,le=300), user=Depends(current_user)):
+    selected=[city] if city in CITIES else list(CITIES)
+    if city and city not in CITIES: raise HTTPException(400,"Unknown city")
+    rows=[]
+    for node in selected:
+        with connection(node) as conn:
+            rows += [{**r,"city":node,"created_at":r["created_at"].isoformat()} for r in conn.execute("""select id,case_number,title,status,priority,category,created_at from cases where (%s='' or title ilike %s or case_number ilike %s) and (%s is null or status=%s) order by created_at desc limit %s""",(q,f"%{q}%",f"%{q}%",status,status,limit)).fetchall()]
+    return sorted(rows,key=lambda x:x["created_at"],reverse=True)[:limit]
+
+@app.post("/api/cases",status_code=201)
+def create_case(data:CaseCreate,user=Depends(require_roles("admin","investigator"))):
+    if data.city not in CITIES: raise HTTPException(400,"Select a valid city")
+    cid=str(uuid4())
+    with connection(data.city) as conn:
+        row=conn.execute("""insert into cases(id,case_number,title,city,category,priority,summary,created_by) values(%s,%s,%s,%s,%s,%s,%s,%s) returning id,case_number,title,status,priority,category,created_at""",
+            (cid,data.case_number,data.title,data.city,data.category,data.priority,data.summary,user["id"])).fetchone()
+        log_event(conn,user,"case.created","case",cid,data.case_number)
+    return {**row,"city":data.city,"created_at":row["created_at"].isoformat()}
+
+@app.get("/api/cases/{case_id}")
+def case_detail(case_id:str,city:str,user=Depends(current_user)):
+    if city not in CITIES: raise HTTPException(400,"City is required")
+    with connection(city) as conn:
+        case=conn.execute("select * from cases where id=%s",(case_id,)).fetchone()
+        if not case: raise HTTPException(404,"Case not found on selected city node")
+        people=conn.execute("select * from case_people where case_id=%s order by created_at",(case_id,)).fetchall()
+        evidence=conn.execute("select * from evidence where case_id=%s order by created_at desc",(case_id,)).fetchall()
+        notes=conn.execute("select * from case_notes where case_id=%s order by created_at desc",(case_id,)).fetchall()
+        events=conn.execute("select * from audit_events where entity_id=%s order by created_at desc limit 30",(case_id,)).fetchall()
+    def clean(rows): return [{k:(v.isoformat() if hasattr(v,"isoformat") else v) for k,v in r.items()} for r in rows]
+    return {"case":clean([case])[0],"people":clean(people),"evidence":clean(evidence),"notes":clean(notes),"events":clean(events)}
+
+@app.patch("/api/cases/{case_id}/status")
+def update_status(case_id:str,city:str,status:str,user=Depends(require_roles("admin","investigator"))):
+    if city not in CITIES or status not in ("open","investigating","pending","closed","archived"): raise HTTPException(400,"Invalid city or status")
+    with connection(city) as conn:
+        row=conn.execute("update cases set status=%s,updated_at=now() where id=%s returning id",(status,case_id)).fetchone()
+        if not row: raise HTTPException(404,"Case not found")
+        log_event(conn,user,"case.status_changed","case",case_id,status)
+    return {"success":True,"status":status}
+
+@app.post("/api/cases/{case_id}/people",status_code=201)
+def add_person(case_id:str,city:str,data:PersonCreate,user=Depends(require_roles("admin","investigator"))):
+    if city not in CITIES: raise HTTPException(400,"Invalid city")
+    pid=str(uuid4())
+    with connection(city) as conn:
+        if not conn.execute("select id from cases where id=%s",(case_id,)).fetchone(): raise HTTPException(404,"Case not found")
+        row=conn.execute("insert into case_people(id,case_id,full_name,relationship,phone,details,created_by) values(%s,%s,%s,%s,%s,%s,%s) returning *",(pid,case_id,data.full_name,data.relationship,data.phone,data.details,user["id"])).fetchone()
+        log_event(conn,user,"person.added","case",case_id,data.full_name)
+    return {**row,"created_at":row["created_at"].isoformat()}
+
+@app.post("/api/cases/{case_id}/evidence",status_code=201)
+def add_evidence(case_id:str,city:str,data:EvidenceCreate,user=Depends(require_roles("admin","investigator"))):
+    if city not in CITIES: raise HTTPException(400,"Invalid city")
+    eid=str(uuid4())
+    with connection(city) as conn:
+        if not conn.execute("select id from cases where id=%s",(case_id,)).fetchone(): raise HTTPException(404,"Case not found")
+        row=conn.execute("insert into evidence(id,case_id,title,evidence_type,reference_code,description,created_by) values(%s,%s,%s,%s,%s,%s,%s) returning *",(eid,case_id,data.title,data.evidence_type,data.reference_code,data.description,user["id"])).fetchone()
+        conn.execute("insert into custody_events(evidence_id,action,handler_name,notes,actor_id) values(%s,'registered',%s,'Initial evidence registration',%s)",(eid,user["name"],user["id"]))
+        log_event(conn,user,"evidence.registered","case",case_id,data.reference_code)
+    return {**row,"created_at":row["created_at"].isoformat()}
+
+@app.post("/api/cases/{case_id}/notes",status_code=201)
+def add_note(case_id:str,city:str,data:NoteCreate,user=Depends(require_roles("admin","investigator"))):
+    if city not in CITIES: raise HTTPException(400,"Invalid city")
+    nid=str(uuid4())
+    with connection(city) as conn:
+        if not conn.execute("select id from cases where id=%s",(case_id,)).fetchone(): raise HTTPException(404,"Case not found")
+        row=conn.execute("insert into case_notes(id,case_id,body,author_id,author_name) values(%s,%s,%s,%s,%s) returning *",(nid,case_id,data.body,user["id"],user["name"])).fetchone()
+        log_event(conn,user,"note.added","case",case_id,"Investigation note added")
+    return {**row,"created_at":row["created_at"].isoformat()}
+
+@app.get("/api/audit")
+def audit(city:str|None=None,limit:int=Query(100,ge=1,le=300),user=Depends(current_user)):
+    nodes=[city] if city in CITIES else list(CITIES)
+    rows=[]
+    for node in nodes:
+        with connection(node) as conn:
+            rows += [{**r,"city":node,"created_at":r["created_at"].isoformat()} for r in conn.execute("select id,actor_name,action,entity_type,entity_id,detail,created_at from audit_events order by created_at desc limit %s",(limit,)).fetchall()]
+    return sorted(rows,key=lambda x:x["created_at"],reverse=True)[:limit]
+
+@app.get("/api/database/fragmentation")
+def fragmentation(user=Depends(current_user)):
+    result=[]
+    for city in CITIES:
+        with connection(city) as conn:
+            counts={t:conn.execute(f"select count(*) as n from {t}").fetchone()["n"] for t in ("cases","case_people","evidence")}
+            result.append({"city":city,"counts":counts})
+    return result
