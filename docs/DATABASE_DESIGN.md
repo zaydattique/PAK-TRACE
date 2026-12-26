@@ -63,14 +63,11 @@ These checks must query the databases. Hard-coded success values are prohibited.
 
 A deliberately selected dataset is published from a designated publisher and subscribed to by the relevant subscriber nodes. The first verified path is Lahore Node 1 to Karachi Node 2 for the initial `replication_demo` table. This is an infrastructure smoke test, not the final application replication design.
 
-The final design must document:
-- publisher and subscriber for each publication
-- replicated tables and column/row filters, if any
-- replica identity requirements
-- initial copy and ongoing apply behaviour
-- monitoring queries and lag indicators
-- conflict policy and recovery/reseed procedure
-- which data is intentionally not replicated
+The implemented reference topology is one-way logical replication from Lahore to Karachi and Islamabad for public.reference_catalog only. Lahore is the sole publisher (paktrace_reference_pub); Karachi and Islamabad each subscribe with their own paktrace_reference_<city> subscription. The dedicated paktrace_repl login has REPLICATION and SELECT on the published table only. Initial copy is enabled and the table primary key supplies replica identity. The application verifies actual code/label/category/active rows against Lahore and displays subscriber worker state. The subscription is created by bootstrap and enabled on subsequent runs.
+
+Authoritative case fragments, people, evidence, custody events, notes and audit history are deliberately not replicated. They remain writable only on their home city node. The reference catalog is a shared lookup dataset, so its single-writer conflict policy is Lahore-only. If a subscriber is rebuilt, recreate its subscription with copy_data=true after taking a database backup and confirming the subscriber reference table can be replaced. Do not manually edit subscriber rows.
+
+The final design must continue to record publisher/subscriber health, apply-worker status, actual row comparison, slot health and a tested reseed procedure for the live host.
 
 Do not replicate authoritative case fragments in a way that creates ambiguous write ownership.
 
