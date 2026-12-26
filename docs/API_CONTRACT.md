@@ -54,7 +54,8 @@ Case creation fields: title, case_number, city, category, priority and summary. 
 |---|---|---|---|
 | GET | /api/audit | Authenticated | Return recent audit events; optional city and limit |
 | GET | /api/database/fragmentation | Authenticated | Return per-node counts for cases, case_people and evidence |
-| GET | /api/database/replication | Authenticated | Inspect PostgreSQL publications, subscriptions and subscription workers |
+| GET | /api/database/fragmentation/verify | Authenticated | Check node ownership, observed fragment disjointness, derived-parent integrity and union counts; documents its inability to detect records missing from every node |
+| GET | /api/database/replication | Authenticated | Inspect PostgreSQL publications, subscriptions and workers with per-node unavailable states |
 
 The fragmentation route currently returns counts only. It is not yet a completeness, disjointness or reconstruction proof. Replication inspection remains a raw catalog view and needs robust unavailable-node handling and interpretation.
 
@@ -63,7 +64,8 @@ The fragmentation route currently returns counts only. It is not yet a completen
 | Method | Path | Access | Current purpose |
 |---|---|---|---|
 | POST | /api/distributed/two-phase-commit | Admin | Attempt a prepared transaction across selected nodes |
-| GET | /api/distributed/prepared | Admin | Inspect pg_prepared_xacts on each node |
+| GET | /api/distributed/prepared | Admin | Inspect pg_prepared_xacts on each node with per-node unavailable states |
+| GET | /api/distributed/transactions | Admin | Inspect durable coordinator journal entries and in-doubt decisions |
 | POST | /api/distributed/recover?city={city}&gid={gid}&decision={commit\|rollback} | Admin | Attempt recovery of one prepared transaction |
 
 The implementation now records a durable coordinator decision before participant finalization. PREPARE/COMMIT/ROLLBACK PREPARED statements use a fixed command allowlist and safely quoted GIDs outside transaction blocks. Recovery is coordinator-led and cannot override a durable decision; an interrupted prepare may only be rolled back. This code has not yet been exercised against PostgreSQL, so it is not approved for presentation until integration and crash-recovery tests pass.
