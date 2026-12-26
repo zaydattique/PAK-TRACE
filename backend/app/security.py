@@ -10,10 +10,10 @@ oauth = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
 
 def hash_password(value: str) -> str:
-    return bcrypt.hashpw(
-        value.encode("utf-8"),
-        bcrypt.gensalt(rounds=12),
-    ).decode("ascii")
+    encoded = value.encode("utf-8")
+    if len(encoded) > 72:
+        raise ValueError("Password exceeds bcrypt's 72-byte limit")
+    return bcrypt.hashpw(encoded, bcrypt.gensalt(rounds=12)).decode("ascii")
 
 
 def verify_password(value: str, hashed: str) -> bool:
