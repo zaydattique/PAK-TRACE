@@ -55,11 +55,17 @@ jobs:
               -c max_wal_senders=10
           done
           for city in lahore karachi islamabad; do
-            for attempt in $(seq 1 30); do
-              if docker exec "paktrace-$city" pg_isready -U postgres -d paktrace; then break; fi
+            ready=""
+            for attempt in $(seq 1 90); do
+              ready=$(docker exec "paktrace-$city" pg_isready -U postgres -d paktrace 2>&1 || true)
+              if [[ "$ready" == *"accepting connections"* ]]; then break; fi
               sleep 2
             done
-            docker exec "paktrace-$city" pg_isready -U postgres -d paktrace
+            if [[ "$ready" != *"accepting connections"* ]]; then
+              docker logs "paktrace-$city"
+              echo "PostgreSQL city cluster $city did not become ready"
+              exit 1
+            fi
           done
       - name: Install backend dependencies
         run: python -m pip install -r backend/requirements.txt
