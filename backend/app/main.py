@@ -779,7 +779,7 @@ def two_phase_commit(data: DistributedWrite, user=Depends(require_roles("admin")
         raise HTTPException(
             503,
             {
-                "message": "Prepare failed; the durable recovery decision is rollback.",
+                "message": "Prepare failed; rollback was attempted. Inspect participant journal states and recover any unresolved nodes.",
                 "gid": gid,
                 "prepared": prepared,
                 "unresolved": unresolved,
