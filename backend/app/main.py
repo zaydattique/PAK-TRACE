@@ -987,6 +987,23 @@ def verify_replication(user=Depends(current_user)):
                             """
                         ).fetchall()
                     ],
+                    "senders": [
+                        dict(row) for row in conn.execute(
+                            """
+                            select application_name, state, sync_state, sent_lsn::text,
+                                   write_lsn::text, flush_lsn::text, replay_lsn::text
+                            from pg_stat_replication order by application_name
+                            """
+                        ).fetchall()
+                    ],
+                    "replication_slots": [
+                        dict(row) for row in conn.execute(
+                            """
+                            select slot_name, slot_type, active, restart_lsn::text
+                            from pg_replication_slots order by slot_name
+                            """
+                        ).fetchall()
+                    ],
                 }
         except Exception as exc:
             unavailable.append(node)
@@ -1032,6 +1049,16 @@ def replication_state(user=Depends(current_user)):
                     from pg_stat_subscription order by subname
                     """
                 ).fetchall()
+                senders = conn.execute(
+                    """
+                    select application_name, state, sync_state, sent_lsn::text,
+                           write_lsn::text, flush_lsn::text, replay_lsn::text
+                    from pg_stat_replication order by application_name
+                    """
+                ).fetchall()
+                slots = conn.execute(
+                    "select slot_name, slot_type, active, restart_lsn::text from pg_replication_slots order by slot_name"
+                ).fetchall()
                 output.append({
                     "city": node,
                     "status": "online",
@@ -1041,6 +1068,8 @@ def replication_state(user=Depends(current_user)):
                         {**row, "latest_end_time": row["latest_end_time"].isoformat() if row["latest_end_time"] else None}
                         for row in workers
                     ],
+                    "senders": [dict(row) for row in senders],
+                    "replication_slots": [dict(row) for row in slots],
                 })
         except Exception as exc:
             unavailable.append(node)
