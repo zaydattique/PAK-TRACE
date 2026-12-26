@@ -561,19 +561,25 @@ def fragmentation(user=Depends(current_user)):
 @app.get("/api/database/fragmentation/verify")
 def verify_fragmentation(user=Depends(current_user)):
     node_rows = []
-    owners = {}
+    case_owners = {}
+    registry_owners = {}
     misplaced = []
+    misplaced_registry = []
     orphan_counts = {}
     unavailable = []
     observed_total = 0
+    registry_total = 0
 
     for node in CITIES:
         try:
             with connection(node) as conn:
                 cases = conn.execute("select id::text as id, city from cases").fetchall()
+                registry = conn.execute(
+                    "select case_id::text as case_id, owner_city from case_registry"
+                ).fetchall()
                 counts = {
                     table: conn.execute(f"select count(*) as n from {table}").fetchone()["n"]
-                    for table in ("cases", "case_people", "evidence")
+                    for table in ("cases", "case_people", "evidence", "case_assignments", "case_registry")
                 }
                 orphan_counts[node] = {
                     "people_without_case": conn.execute(
@@ -582,12 +588,30 @@ def verify_fragmentation(user=Depends(current_user)):
                     "evidence_without_case": conn.execute(
                         "select count(*) as n from evidence e left join cases c on c.id=e.case_id where c.id is null"
                     ).fetchone()["n"],
+                    "notes_without_case": conn.execute(
+                        "select count(*) as n from case_notes n left join cases c on c.id=n.case_id where c.id is null"
+                    ).fetchone()["n"],
+                    "assignments_without_case": conn.execute(
+                        "select count(*) as n from case_assignments a left join cases c on c.id=a.case_id where c.id is null"
+                    ).fetchone()["n"],
+                    "custody_without_evidence": conn.execute(
+                        "select count(*) as n from evidence_custody_events h left join evidence e on e.id=h.evidence_id where e.id is null"
+                    ).fetchone()["n"],
                 }
                 for row in cases:
-                    owners.setdefault(row["id"], []).append(node)
+                    case_owners.setdefault(row["id"], []).append(node)
                     observed_total += 1
                     if row["city"] != node:
                         misplaced.append({"case_id": row["id"], "stored_city": row["city"], "actual_node": node})
+                for row in registry:
+                    registry_owners.setdefault(row["case_id"], []).append(node)
+                    registry_total += 1
+                    if row["owner_city"] != node:
+                        misplaced_registry.append({
+                            "case_id": row["case_id"],
+                            "registered_owner": row["owner_city"],
+                            "actual_registry_node": node,
+                        })
                 node_rows.append({"city": node, "status": "online", "counts": counts})
         except Exception as exc:
             unavailable.append(node)
@@ -595,35 +619,61 @@ def verify_fragmentation(user=Depends(current_user)):
 
     duplicates = [
         {"case_id": case_id, "nodes": nodes}
-        for case_id, nodes in owners.items()
+        for case_id, nodes in case_owners.items()
         if len(nodes) > 1
     ]
-    unique_total = len(owners)
+    duplicate_registry = [
+        {"case_id": case_id, "nodes": nodes}
+        for case_id, nodes in registry_owners.items()
+        if len(nodes) > 1
+    ]
+    case_ids = set(case_owners)
+    registry_ids = set(registry_owners)
+    missing_from_fragments = sorted(registry_ids - case_ids)
+    unregistered_cases = sorted(case_ids - registry_ids)
     scan_complete = not unavailable
     disjoint = not duplicates
-    ownership_valid = not misplaced
+    ownership_valid = not misplaced and not misplaced_registry
+    registry_complete = (
+        not missing_from_fragments
+        and not unregistered_cases
+        and not duplicate_registry
+        and not misplaced_registry
+    )
     derived_integrity = all(
-        values["people_without_case"] == 0 and values["evidence_without_case"] == 0
+        all(value == 0 for value in values.values())
         for values in orphan_counts.values()
     ) and scan_complete
-    reconstruction_count_matches = observed_total == unique_total
+    reconstruction_count_matches = (
+        observed_total == len(case_ids)
+        and registry_total == len(registry_ids)
+        and len(case_ids) == len(registry_ids)
+    )
     checks = {
         "all_nodes_scanned": scan_complete,
         "city_ownership_matches_node": ownership_valid,
         "fragments_are_disjoint": disjoint,
+        "registry_matches_case_fragments": registry_complete,
         "derived_records_have_local_parent": derived_integrity,
-        "observed_union_count_matches": reconstruction_count_matches,
+        "observed_union_count_matches_registry": reconstruction_count_matches,
     }
     return {
         "valid_for_observed_rows": all(checks.values()),
         "checks": checks,
         "observed_case_rows": observed_total,
-        "unique_case_ids": unique_total,
+        "unique_case_ids": len(case_ids),
+        "registry_rows": registry_total,
+        "registry_case_ids": len(registry_ids),
         "duplicates": duplicates,
+        "duplicate_registry": duplicate_registry,
+        "missing_from_fragments": missing_from_fragments,
+        "unregistered_cases": unregistered_cases,
         "misplaced_cases": misplaced,
+        "misplaced_registry": misplaced_registry,
+        "orphan_counts": orphan_counts,
         "unavailable_nodes": unavailable,
         "nodes": node_rows,
-        "scope_note": "This validates stored rows only. It cannot detect a case missing from every node without an independent authoritative case registry.",
+        "scope_note": "The separate case_registry table detects case rows missing while their owner-node registry entry survives. Registry and case data are co-located, so total loss of a city database or simultaneous loss of both records cannot be detected without an external backup or independent registry.",
     }
 
 
