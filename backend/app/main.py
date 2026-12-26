@@ -714,40 +714,88 @@ def prepared_transactions(user=Depends(require_roles("admin"))):
 
 
 @app.post("/api/distributed/recover")
-def recover_prepared(city: str, gid: str, decision: str, user=Depends(require_roles("admin"))):
-    if city not in CITIES or decision not in ("commit", "rollback"):
-        raise HTTPException(400, "Invalid coordinator or recovery decision")
-    if not gid.startswith("pt_") or len(gid) > 40 or not gid[3:].isalnum():
+def recover_prepared(
+    city: str,
+    gid: str,
+    decision: str | None = None,
+    user=Depends(require_roles("admin")),
+):
+    if city not in CITIES:
+        raise HTTPException(400, "Invalid recovery node")
+    if not gid.startswith("pt_") or len(gid) != 35 or not gid[3:].isalnum():
         raise HTTPException(400, "Invalid transaction identifier")
+    if decision not in (None, "commit", "rollback"):
+        raise HTTPException(400, "Invalid recovery decision")
 
-    with connection(city) as conn:
-        journal = conn.execute(
-            """
-            select gid, coordinator, participants, decision, state
-            from distributed_transactions where gid=%s
-            """,
-            (gid,),
-        ).fetchone()
-        if not journal:
-            raise HTTPException(404, "Transaction coordinator record not found")
-        if journal["coordinator"] != city:
-            raise HTTPException(400, "Use the transaction's coordinator city")
-        if journal["decision"] == "preparing":
-            if decision != "rollback":
-                raise HTTPException(409, "An interrupted prepare can only be recovered by rollback")
-            conn.execute(
-                "update distributed_transactions set decision='rollback', state='in_doubt', updated_at=now() where gid=%s",
-                (gid,),
-            )
-            journal["decision"] = "rollback"
-        if journal["decision"] not in ("commit", "rollback"):
-            raise HTTPException(409, "Transaction has no durable recovery decision")
-        if decision != journal["decision"]:
-            raise HTTPException(409, "Recovery decision cannot override the durable coordinator decision")
-        participants = journal["participants"]
+    journals = {}
+    unavailable = []
+    for node in CITIES:
+        try:
+            with connection(node) as conn:
+                row = conn.execute(
+                    """
+                    select gid, coordinator, participants, decision, state, created_by
+                    from distributed_transactions where gid=%s
+                    """,
+                    (gid,),
+                ).fetchone()
+                if row:
+                    journals[node] = row
+        except Exception:
+            unavailable.append(node)
 
-    unresolved = []
+    if not journals:
+        if unavailable:
+            raise HTTPException(503, {"message": "No transaction journal could be reached.", "unavailable_nodes": unavailable})
+        raise HTTPException(404, "Transaction journal not found")
+
+    canonical = next(iter(journals.values()))
+    participants = list(canonical["participants"])
+    if not participants or any(node not in CITIES for node in participants):
+        raise HTTPException(409, "Transaction journal contains invalid participant metadata")
+    decisions = {row["decision"] for row in journals.values() if row["decision"] != "preparing"}
+    if decisions == {"commit", "rollback"}:
+        raise HTTPException(409, "Participant journals contain conflicting durable decisions")
+    if "commit" in decisions:
+        durable_decision = "commit"
+    elif "rollback" in decisions:
+        durable_decision = "rollback"
+    elif unavailable or any(node not in journals for node in participants):
+        raise HTTPException(
+            503,
+            {
+                "message": "No durable decision exists and not every participant journal is reachable. Recovery is waiting safely.",
+                "unavailable_nodes": unavailable,
+            },
+        )
+    else:
+        durable_decision = "rollback"
+
+    if decision and decision != durable_decision:
+        raise HTTPException(409, "Recovery cannot override the durable participant decision")
+
+    journal_unresolved = []
     for node in participants:
+        try:
+            with connection(node) as conn:
+                conn.execute(
+                    """
+                    insert into distributed_transactions
+                        (gid, coordinator, participants, decision, state, created_by)
+                    values (%s, %s, %s, %s, 'in_doubt', %s)
+                    on conflict(gid) do update
+                    set decision=excluded.decision, state='in_doubt', updated_at=now()
+                    """,
+                    (gid, canonical["coordinator"], Jsonb(participants), durable_decision, canonical["created_by"]),
+                )
+        except Exception:
+            journal_unresolved.append(node)
+
+    unresolved = list(journal_unresolved)
+    command = "COMMIT PREPARED" if durable_decision == "commit" else "ROLLBACK PREPARED"
+    for node in participants:
+        if node in journal_unresolved:
+            continue
         participant_gid = f"{gid}_{node}"
         try:
             with connection(node) as conn:
@@ -760,29 +808,38 @@ def recover_prepared(city: str, gid: str, decision: str, user=Depends(require_ro
                     (gid,),
                 ).fetchone()
             if prepared:
-                command = "COMMIT PREPARED" if decision == "commit" else "ROLLBACK PREPARED"
                 prepared_transaction_command(node, command, participant_gid)
-            elif decision == "commit" and not record:
+            elif durable_decision == "commit" and not record:
                 unresolved.append(node)
-            elif decision == "rollback" and record:
+            elif durable_decision == "rollback" and record:
                 unresolved.append(node)
         except Exception:
             unresolved.append(node)
 
-    final_state = "in_doubt" if unresolved else ("committed" if decision == "commit" else "rolled_back")
-    with connection(city) as conn:
-        conn.execute(
-            "update distributed_transactions set state=%s, updated_at=now() where gid=%s",
-            (final_state, gid),
-        )
-        conn.execute(
-            """
-            insert into audit_events(actor_id,actor_name,action,entity_type,entity_id,detail)
-            values(%s,%s,%s,'distributed_transaction',%s,%s)
-            """,
-            (user["id"], user["name"], "transaction.recovery", gid, f"{decision}; unresolved={','.join(unresolved)}"),
-        )
-    return {"gid": gid, "decision": decision, "state": final_state, "unresolved": unresolved}
+    final_state = "in_doubt" if unresolved else ("committed" if durable_decision == "commit" else "rolled_back")
+    for node in participants:
+        if node in journal_unresolved:
+            continue
+        try:
+            with connection(node) as conn:
+                conn.execute(
+                    "update distributed_transactions set state=%s, updated_at=now() where gid=%s",
+                    (final_state, gid),
+                )
+                log_event(
+                    conn,
+                    user,
+                    "transaction.recovery",
+                    "distributed_transaction",
+                    gid,
+                    f"{durable_decision}; unresolved={','.join(unresolved)}",
+                )
+        except Exception:
+            if node not in unresolved:
+                unresolved.append(node)
+
+    final_state = "in_doubt" if unresolved else ("committed" if durable_decision == "commit" else "rolled_back")
+    return {"gid": gid, "decision": durable_decision, "state": final_state, "unresolved": sorted(set(unresolved))}
 
 
 @app.get("/api/database/fdw")
