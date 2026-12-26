@@ -365,22 +365,48 @@ def add_note(case_id:str,city:str,data:NoteCreate,user=Depends(require_roles("ad
     return {**row,"created_at":row["created_at"].isoformat()}
 
 @app.get("/api/audit")
-def audit(city:str|None=None,limit:int=Query(100,ge=1,le=300),user=Depends(current_user)):
-    nodes=[city] if city in CITIES else list(CITIES)
-    rows=[]
+def audit(
+    city: str | None = None,
+    limit: int = Query(100, ge=1, le=300),
+    user=Depends(current_user),
+):
+    if city and city not in CITIES:
+        raise HTTPException(400, "Unknown city")
+    nodes = [city] if city else list(CITIES)
+    rows = []
+    unavailable = []
     for node in nodes:
-        with connection(node) as conn:
-            rows += [{**r,"city":node,"created_at":r["created_at"].isoformat()} for r in conn.execute("select id,actor_name,action,entity_type,entity_id,detail,created_at from audit_events order by created_at desc limit %s",(limit,)).fetchall()]
-    return sorted(rows,key=lambda x:x["created_at"],reverse=True)[:limit]
+        try:
+            with connection(node) as conn:
+                rows += [
+                    {**row, "city": node, "created_at": row["created_at"].isoformat()}
+                    for row in conn.execute(
+                        "select id,actor_name,action,entity_type,entity_id,detail,created_at from audit_events order by created_at desc limit %s",
+                        (limit,),
+                    ).fetchall()
+                ]
+        except Exception:
+            unavailable.append(node)
+    rows.sort(key=lambda row: row["created_at"], reverse=True)
+    return {"items": rows[:limit], "complete": not unavailable, "unavailable_nodes": unavailable}
+
 
 @app.get("/api/database/fragmentation")
 def fragmentation(user=Depends(current_user)):
-    result=[]
+    result = []
+    unavailable = []
     for city in CITIES:
-        with connection(city) as conn:
-            counts={t:conn.execute(f"select count(*) as n from {t}").fetchone()["n"] for t in ("cases","case_people","evidence")}
-            result.append({"city":city,"counts":counts})
-    return result
+        try:
+            with connection(city) as conn:
+                counts = {
+                    table: conn.execute(f"select count(*) as n from {table}").fetchone()["n"]
+                    for table in ("cases", "case_people", "evidence")
+                }
+                result.append({"city": city, "status": "online", "counts": counts})
+        except Exception as exc:
+            unavailable.append(city)
+            result.append({"city": city, "status": "unavailable", "error": type(exc).__name__})
+    return {"nodes": result, "complete": not unavailable, "unavailable_nodes": unavailable}
 
 
 @app.get("/api/database/fragmentation/verify")
