@@ -151,7 +151,7 @@ def test_recovery_commits_prepared_participants_using_replicated_journal():
                 ).fetchone()
     finally:
         for city in participants:
-            with connection(city) as conn:
+            with admin_db(city) as conn:
                 conn.execute("delete from distributed_records where gid=%s", (gid,))
                 conn.execute("delete from distributed_transactions where gid=%s", (gid,))
 
