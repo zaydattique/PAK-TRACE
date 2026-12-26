@@ -4,8 +4,8 @@
 
 **Branch:** implementation/core  
 **Pull request:** #1 (open, draft, mergeable)  
-**Verified commit:** 73c319182f084fce4eb55217feb8c3a70e1afc80  
-**CI run:** [Run #301](https://github.com/zaydattique/PAK-TRACE/actions/runs/51934480587)
+**Verified commit:** bbe3b622a93495877beab1e7e401e241c5025e0d  
+**CI run:** [Run #312](https://github.com/zaydattique/PAK-TRACE/actions/runs/51934642348)
 
 ## Delivered
 
@@ -35,7 +35,7 @@
 ### Reproducibility and automated verification
 - Direct frontend/backend dependency versions are pinned; frontend/package-lock.json is committed.
 - CI provisions three independent PostgreSQL 16 city clusters, provisions least-privilege application and monitoring logins, applies all migrations, configures FDW and logical replication, then runs integration tests and frontend typecheck/build.
-- Backend result: **39 passed** against the three independent clusters (one non-blocking Starlette/AnyIO deprecation warning).
+- Backend result on verified commit bbe3b622a93495877beab1e7e401e241c5025e0d (Run #312): **39 passed** against the three independent clusters (one non-blocking Starlette/AnyIO deprecation warning).
 - Frontend result: **TypeScript check and Vite production build passed**.
 - Tests cover FDW source attribution, replication contents and worker/slot state, fragmentation registry detection, local operations during a city database outage, reconnection, 2PC commit and prepare-failure rollback, interrupted-prepare recovery, recovery after the original coordinator database becomes unavailable, MVCC/row locks, account provisioning, assignments, monitoring privileges and append-only audit/custody privileges.
 
@@ -50,6 +50,6 @@ No VPS services, PostgreSQL clusters, Nginx configuration or unrelated websites 
 
 ## Exit decision
 
-**Phase 2 exit condition is met:** core workflows and distributed database demonstrations are implemented, the three-cluster automated test suite passes, and dashboard/database status is derived from actual database queries.
+**Phase 2 exit condition is met on commit bbe3b622a93495877beab1e7e401e241c5025e0d (Run #312):** core workflows and distributed database demonstrations are implemented, the three-cluster automated test suite passes, and dashboard/database status is derived from actual database queries.
 
 Keep PR #1 open and draft until Phase 3 release/deployment work is explicitly authorized. Do not merge or deploy as part of Phase 2.
