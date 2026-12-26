@@ -37,12 +37,12 @@ PAK-TRACE is Dua Fatima's academic Advance Database Management project at DHA Su
 
 ## Current known implementation limits
 
-- The current frontend has overview, investigations, case detail, city network and activity views. People and Evidence top-level views are currently explanatory placeholders; actual creation is nested inside a case.
-- Evidence registration creates an initial custody event, but a complete custody-transfer workflow is not yet implemented.
-- Distributed transaction endpoints exist in the current baseline but require correction and real recovery tests before use. Do not use them against production data.
+- The frontend now has live People and Evidence directory views backed by cross-node API routes. Their API responses include completeness and unavailable-node information; verify the UI displays partial results accurately.
+- Evidence registration and transfer append to evidence_custody_events. Case detail exposes the custody timeline. The legacy custody_events table remains for migration compatibility and should be retired only after verified migration and compatibility review.
+- Prepared transactions now have a durable coordinator journal, a fixed utility-command allowlist, safe SQL literal quoting and coordinator-led recovery. PostgreSQL integration, process-crash and participant-outage tests are still required before presentation use.
 - The existing replication setup is only a Lahore-to-Karachi smoke test for the replication_demo table. It is not the final application replication design.
-- postgres_fdw, full fragmentation verification, cross-city query completeness and controlled partition recovery remain to be implemented and tested.
-- No end-to-end deployment or live multi-device verification has been completed.
+- postgres_fdw, final logical replication topology/monitoring, full fragmentation verification, account provisioning, database least-privilege roles and controlled partition recovery remain to be implemented and tested.
+- No end-to-end deployment or live multi-device verification has been completed. Backend tests and frontend typecheck/build have been authored/pinned but have not yet been run in this environment.
 
 ## Definition of done
 
