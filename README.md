@@ -24,6 +24,10 @@ PR #1 remains the active draft implementation on implementation/core. Phase 1 ha
 Phase 2 is complete on commit 73c319182f084fce4eb55217feb8c3a70e1afc80. GitHub Actions run 301 passed: 39 backend tests against three independent PostgreSQL 16 clusters and the frontend TypeScript/production build. Runtime monitoring uses a dedicated non-superuser login; bootstrap administrator credentials are excluded from the runtime service environment. The frontend lockfile is committed. VPS deployment, HTTPS and physical-device verification remain Phase 3.
 
 See docs/PHASE2_STATUS.md for the current implementation and verification state, and docs/PROJECT_HISTORY.md for verified changes.
+## Release status
+
+Phase 2 implementation and automated verification are complete. Phase 3 deployment is in progress; no live VPS deployment is claimed yet. See [the Phase 3 deployment runbook](docs/PHASE3_DEPLOYMENT.md).
+
 ## Documentation
 
 - [Project plan](docs/PROJECT_PLAN.md)
