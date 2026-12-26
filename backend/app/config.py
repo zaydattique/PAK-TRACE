@@ -37,3 +37,5 @@ if not settings.cors_origins or "*" in settings.cors_origins:
     raise RuntimeError("CORS_ORIGINS must list explicit trusted origins")
 if any(not value.startswith(("postgresql://", "postgres://")) for value in settings.databases.values()):
     raise RuntimeError("All three city database URLs must use PostgreSQL connection URLs")
+if any(not value.startswith(("postgresql://", "postgres://")) for value in settings.monitor_databases.values()):
+    raise RuntimeError("All three city monitoring URLs must use PostgreSQL connection URLs")
