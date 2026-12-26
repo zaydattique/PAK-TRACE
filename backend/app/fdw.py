@@ -28,7 +28,7 @@ def configure_node_fdw(admin_conn, local_app_user: str, remote_urls: dict[str, s
         admin_conn.execute(
             sql.SQL(
                 "create server if not exists {} foreign data wrapper postgres_fdw "
-                "options (host {}, port {}, dbname {})"
+                "options (host {}, port {}, dbname {}, connect_timeout '4')"
             ).format(
                 sql.Identifier(server),
                 sql.Literal(remote["host"]),
@@ -37,7 +37,7 @@ def configure_node_fdw(admin_conn, local_app_user: str, remote_urls: dict[str, s
             )
         )
         admin_conn.execute(
-            sql.SQL("alter server {} options (set host {}, set port {}, set dbname {})").format(
+            sql.SQL("alter server {} options (set host {}, set port {}, set dbname {}, set connect_timeout '4')").format(
                 sql.Identifier(server),
                 sql.Literal(remote["host"]),
                 sql.Literal(remote["port"]),
