@@ -168,7 +168,7 @@ def test_mvcc_and_row_lock_demo_uses_real_database_sessions():
 
 def test_user_provisioning_and_case_assignment_workflows():
     suffix = uuid4().hex[:10]
-    email = f"ci-investigator-{suffix}@paktrace.local"
+    email = f"ci-investigator-{suffix}@example.com"
     case_id = str(uuid4())
     assignment_id = None
     try:
