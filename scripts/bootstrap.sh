@@ -2,7 +2,11 @@
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
-[[ -f .env ]] || { echo "Missing .env. Copy .env.example and configure credentials."; exit 1; }
+ENV_FILE="${PAKTRACE_BOOTSTRAP_ENV_FILE:-/etc/paktrace/bootstrap.env}"
+[[ -f "$ENV_FILE" ]] || { echo "Missing bootstrap environment file: $ENV_FILE"; exit 1; }
+set -a
+. "$ENV_FILE"
+set +a
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install --upgrade pip
