@@ -495,21 +495,40 @@ def two_phase_commit(data: DistributedWrite, user=Depends(require_roles("admin")
 
     gid = "pt_" + uuid4().hex
     coordinator = participants[0]
-    prepared = []
-    with connection(coordinator) as conn:
-        conn.execute(
-            """
-            insert into distributed_transactions
-                (gid, coordinator, participants, decision, state, created_by)
-            values (%s, %s, %s, 'preparing', 'preparing', %s)
-            """,
-            (gid, coordinator, Jsonb(participants), user["id"]),
-        )
+    journaled = []
+    for node in participants:
+        try:
+            with connection(node) as conn:
+                conn.execute(
+                    """
+                    insert into distributed_transactions
+                        (gid, coordinator, participants, decision, state, created_by)
+                    values (%s, %s, %s, 'preparing', 'preparing', %s)
+                    """,
+                    (gid, coordinator, Jsonb(participants), user["id"]),
+                )
+            journaled.append(node)
+        except Exception as exc:
+            for saved_node in journaled:
+                try:
+                    with connection(saved_node) as conn:
+                        conn.execute(
+                            "update distributed_transactions set decision='rollback', state='rolled_back', updated_at=now() where gid=%s",
+                            (gid,),
+                        )
+                except Exception:
+                    pass
+            raise HTTPException(
+                503,
+                {"message": "Could not persist the transaction journal on every participant. No participant was prepared.", "gid": gid},
+            ) from exc
 
-    try:
-        for node in participants:
-            participant_gid = f"{gid}_{node}"
-            with psycopg.connect(settings.databases[node], autocommit=True) as conn:
+    prepared = []
+    prepare_error = None
+    for node in participants:
+        participant_gid = f"{gid}_{node}"
+        try:
+            with psycopg.connect(settings.databases[node], autocommit=True, connect_timeout=4) as conn:
                 conn.execute("begin")
                 conn.execute(
                     """
@@ -519,83 +538,125 @@ def two_phase_commit(data: DistributedWrite, user=Depends(require_roles("admin")
                     """,
                     (gid, data.label, data.value, coordinator, user["id"]),
                 )
-                conn.execute(
-                    sql.SQL("PREPARE TRANSACTION {}").format(sql.Literal(participant_gid))
-                )
-                prepared.append(node)
-    except Exception as exc:
-        with connection(coordinator) as conn:
-            conn.execute(
-                """
-                update distributed_transactions
-                set decision='rollback', state='in_doubt', updated_at=now()
-                where gid=%s
-                """,
-                (gid,),
-            )
+                conn.execute(sql.SQL("PREPARE TRANSACTION {}").format(sql.Literal(participant_gid)))
+            prepared.append(node)
+        except Exception as exc:
+            prepare_error = exc
+            break
+
+    if prepare_error:
+        for node in journaled:
+            try:
+                with connection(node) as conn:
+                    conn.execute(
+                        "update distributed_transactions set decision='rollback', state='in_doubt', updated_at=now() where gid=%s",
+                        (gid,),
+                    )
+            except Exception:
+                pass
         unresolved = []
         for node in prepared:
             try:
                 prepared_transaction_command(node, "ROLLBACK PREPARED", f"{gid}_{node}")
             except Exception:
                 unresolved.append(node)
-        with connection(coordinator) as conn:
-            conn.execute(
-                "update distributed_transactions set state=%s, updated_at=now() where gid=%s",
-                ("in_doubt" if unresolved else "rolled_back", gid),
-            )
+        for node in journaled:
+            try:
+                with connection(node) as conn:
+                    conn.execute(
+                        "update distributed_transactions set state=%s, updated_at=now() where gid=%s",
+                        ("in_doubt" if unresolved else "rolled_back", gid),
+                    )
+            except Exception:
+                if node not in unresolved:
+                    unresolved.append(node)
         raise HTTPException(
             503,
             {
-                "message": "Prepare failed; the durable decision is rollback.",
+                "message": "Prepare failed; the durable recovery decision is rollback.",
                 "gid": gid,
                 "prepared": prepared,
                 "unresolved": unresolved,
                 "recovery_coordinator": coordinator,
             },
-        ) from exc
+        ) from prepare_error
 
-    with connection(coordinator) as conn:
-        conn.execute(
-            """
-            update distributed_transactions
-            set decision='commit', state='in_doubt', updated_at=now()
-            where gid=%s
-            """,
-            (gid,),
-        )
+    for node in participants:
+        try:
+            with connection(node) as conn:
+                conn.execute(
+                    "update distributed_transactions set decision='commit', state='in_doubt', updated_at=now() where gid=%s",
+                    (gid,),
+                )
+        except Exception:
+            pass
+
+    observed_decisions = set()
+    unavailable = []
+    for node in participants:
+        try:
+            with connection(node) as conn:
+                journal = conn.execute(
+                    "select decision from distributed_transactions where gid=%s",
+                    (gid,),
+                ).fetchone()
+                if journal:
+                    observed_decisions.add(journal["decision"])
+        except Exception:
+            unavailable.append(node)
+
+    if "commit" in observed_decisions and "rollback" in observed_decisions:
+        raise HTTPException(503, {"message": "Conflicting durable coordinator decisions require manual reconciliation.", "gid": gid})
+    if "commit" in observed_decisions:
+        decision = "commit"
+    elif unavailable or len(observed_decisions) != len({"preparing"}):
+        raise HTTPException(503, {"message": "The coordinator decision cannot yet be established safely.", "gid": gid, "unavailable_nodes": unavailable})
+    else:
+        decision = "rollback"
 
     unresolved = []
-    for node in prepared:
+    command = "COMMIT PREPARED" if decision == "commit" else "ROLLBACK PREPARED"
+    for node in participants:
         try:
-            prepared_transaction_command(node, "COMMIT PREPARED", f"{gid}_{node}")
+            prepared_transaction_command(node, command, f"{gid}_{node}")
         except Exception:
+            try:
+                with connection(node) as conn:
+                    exists = conn.execute(
+                        "select gid from distributed_records where gid=%s",
+                        (gid,),
+                    ).fetchone()
+                if decision == "commit" and exists:
+                    continue
+                if decision == "rollback" and not exists:
+                    continue
+            except Exception:
+                pass
             unresolved.append(node)
 
-    with connection(coordinator) as conn:
-        if unresolved:
-            conn.execute(
-                "update distributed_transactions set state='in_doubt', updated_at=now() where gid=%s",
-                (gid,),
-            )
-        else:
-            conn.execute(
-                "update distributed_transactions set state='committed', updated_at=now() where gid=%s",
-                (gid,),
-            )
-
+    final_state = "in_doubt" if unresolved else ("committed" if decision == "commit" else "rolled_back")
+    for node in participants:
+        try:
+            with connection(node) as conn:
+                conn.execute(
+                    "update distributed_transactions set decision=%s, state=%s, updated_at=now() where gid=%s",
+                    (decision, final_state, gid),
+                )
+        except Exception:
+            if node not in unresolved:
+                unresolved.append(node)
     if unresolved:
         raise HTTPException(
             503,
             {
-                "message": "Commit decision is durable; unresolved participants require recovery.",
+                "message": "The durable decision is recorded; unresolved participants require recovery.",
                 "gid": gid,
-                "decision": "commit",
+                "decision": decision,
                 "unresolved": unresolved,
                 "recovery_coordinator": coordinator,
             },
         )
-    return {"gid": gid, "decision": "commit", "state": "committed", "participants": participants}
+    return {"gid": gid, "decision": decision, "state": final_state, "participants": participants}
 
 
 @app.get("/api/distributed/transactions")
