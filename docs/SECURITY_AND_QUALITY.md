@@ -6,19 +6,19 @@ PAK-TRACE is an academic demonstration using fictional data. It is not an operat
 
 ### Authentication and authorization
 
-- Passwords are stored using a modern password hashing algorithm supported by a maintained library. Plaintext and reversible password storage are prohibited.
-- Authentication tokens or sessions must have explicit expiry and secure handling.
+- Passwords are hashed with bcrypt using 12 cost rounds. The API enforces bcrypt's 72-byte input limit. Plaintext and reversible password storage are prohibited.
+- Authentication tokens have explicit expiry and are bound to the city node where the account was verified. A node outage returns an unavailable response instead of checking an unrelated node and risking an ID collision.
 - Authorization is enforced in FastAPI services, not only by hiding frontend controls.
 - Roles are least-privilege: administrator, investigator and read-only reviewer.
-- Sensitive operations such as role changes, evidence custody changes, ownership transfer and prepared-transaction recovery require explicit permissions.
-- Every protected endpoint has authorization tests.
+- Sensitive operations such as role changes, evidence custody changes, ownership transfer and prepared-transaction recovery require explicit permissions. Custody transfers append events and lock the evidence row while selecting the previous handler.
+- Role tests cover sensitive administrator-only operations and read-only reviewer restrictions. Expand the role matrix whenever protected routes change; do not assume untested routes are covered.
 
 ### Input and output
 
 - Validate request bodies, query parameters, identifiers and pagination.
 - Use parameterized SQL. Never concatenate untrusted input into SQL statements.
-- Return stable error shapes without stack traces, SQL text, credentials or internal paths.
-- Apply pagination to list and cross-node search endpoints.
+- Return FastAPI error responses with structured details for partial-node and distributed-transaction failures. Never expose stack traces, SQL text, credentials or internal paths. A single versioned error envelope is not yet implemented.
+- Apply bounded result limits to list and cross-node search endpoints. Cursor pagination is not implemented.
 - Escape user-supplied text at rendering boundaries and avoid unsafe HTML injection.
 
 ### Secrets and network
@@ -26,13 +26,13 @@ PAK-TRACE is an academic demonstration using fictional data. It is not an operat
 - Environment files, passwords, signing keys, FDW credentials and database connection strings must never be committed.
 - Bind application and database services to loopback behind the reverse proxy.
 - HTTPS is required for public presentation access.
-- Use least-privilege PostgreSQL roles per application function. Do not run the API as the PostgreSQL superuser.
+- Run the API with a dedicated non-superuser application role and use separate administrative and replication logins. The current deployment has one app login per city rather than distinct database logins per application role. Do not run the API as the PostgreSQL superuser.
 - CORS must allow only the actual frontend origin(s).
 - Do not log passwords, tokens, secret connection parameters or sensitive request bodies.
 
 ### Auditability
 
-Audit events record actor, action, target, timestamp, outcome and relevant request correlation identifier. Audit history is append-only through application permissions. Audit records must not contain passwords, tokens or unnecessary personal data.
+Audit events currently record actor ID/name, action, entity type/ID, detail and timestamp. The application role has INSERT/SELECT but no UPDATE/DELETE privilege on audit_events or evidence_custody_events, enforcing append-only history at the database privilege layer. Outcome and request-correlation fields are not yet part of the schema. Audit records must not contain passwords, tokens or unnecessary personal data.
 
 ## Code health rules
 

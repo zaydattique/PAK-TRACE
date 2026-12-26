@@ -1,0 +1,21 @@
+[Unit]
+Description=PAK-TRACE API
+After=network.target postgresql@16-paktrace1.service postgresql@16-paktrace2.service postgresql@16-paktrace3.service
+Wants=postgresql@16-paktrace1.service postgresql@16-paktrace2.service postgresql@16-paktrace3.service
+
+[Service]
+Type=simple
+User=paktrace
+Group=paktrace
+WorkingDirectory=/opt/paktrace/app
+EnvironmentFile=/etc/paktrace/paktrace.env
+ExecStart=/opt/paktrace/app/.venv/bin/uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 18510 --workers 2
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/paktrace/shared
+
+[Install]
+WantedBy=multi-user.target

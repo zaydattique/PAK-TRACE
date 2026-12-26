@@ -1,0 +1,111 @@
+name: PAK-TRACE CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, implementation/core]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    env:
+      SECRET_KEY: test-only-secret-key-that-is-at-least-32-characters
+      CORS_ORIGINS: http://localhost:5173
+      DATABASE_URL_LAHORE: postgresql://paktrace_app:test-app-password@host.docker.internal:5541/paktrace
+      DATABASE_URL_KARACHI: postgresql://paktrace_app:test-app-password@host.docker.internal:5542/paktrace
+      DATABASE_URL_ISLAMABAD: postgresql://paktrace_app:test-app-password@host.docker.internal:5543/paktrace
+      DATABASE_MONITOR_URL_LAHORE: postgresql://paktrace_monitor:test-monitor-password@host.docker.internal:5541/paktrace
+      DATABASE_MONITOR_URL_KARACHI: postgresql://paktrace_monitor:test-monitor-password@host.docker.internal:5542/paktrace
+      DATABASE_MONITOR_URL_ISLAMABAD: postgresql://paktrace_monitor:test-monitor-password@host.docker.internal:5543/paktrace
+      DATABASE_ADMIN_URL_LAHORE: postgresql://postgres:test-password@host.docker.internal:5541/paktrace
+      DATABASE_ADMIN_URL_KARACHI: postgresql://postgres:test-password@host.docker.internal:5542/paktrace
+      DATABASE_ADMIN_URL_ISLAMABAD: postgresql://postgres:test-password@host.docker.internal:5543/paktrace
+      PAKTRACE_REPLICATION_PASSWORD: test-replication-password-2026
+      DEFAULT_ADMIN_EMAIL: admin@paktrace.local
+      DEFAULT_ADMIN_PASSWORD: Fictional-Demo-Admin-2026
+      PAKTRACE_INTEGRATION_TESTS: YES
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Start three isolated PostgreSQL 16 city clusters
+        run: |
+          HOST_GATEWAY=$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')
+          echo "$HOST_GATEWAY host.docker.internal" | sudo tee -a /etc/hosts
+          for spec in "lahore 5541" "karachi 5542" "islamabad 5543"; do
+            set -- $spec
+            city=$1
+            port=$2
+            docker run -d --name "paktrace-$city" \
+              --add-host=host.docker.internal:host-gateway \
+              -e POSTGRES_USER=postgres \
+              -e POSTGRES_PASSWORD=test-password \
+              -e POSTGRES_DB=paktrace \
+              -p "$port:5432" postgres:16 \
+              -c wal_level=logical \
+              -c max_prepared_transactions=20 \
+              -c max_replication_slots=10 \
+              -c max_wal_senders=10
+          done
+          for city in lahore karachi islamabad; do
+            ready=""
+            for attempt in $(seq 1 90); do
+              ready=$(docker exec "paktrace-$city" pg_isready -U postgres -d paktrace 2>&1 || true)
+              if [[ "$ready" == *"accepting connections"* ]]; then break; fi
+              sleep 2
+            done
+            if [[ "$ready" != *"accepting connections"* ]]; then
+              docker logs "paktrace-$city"
+              echo "PostgreSQL city cluster $city did not become ready"
+              exit 1
+            fi
+          done
+      - name: Install backend dependencies
+        run: python -m pip install -r backend/requirements.txt
+      - name: Provision least-privilege database logins
+        run: python scripts/provision-db-roles.py
+      - name: Apply migrations and configure FDW and logical replication
+        run: python backend/app/bootstrap.py
+      - name: Run backend and PostgreSQL integration tests
+        run: pytest -q backend/tests
+  frontend:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package.json
+      - name: Generate deterministic dependency lock
+        run: npm install --package-lock-only --ignore-scripts
+      - name: Commit generated lockfile to the existing PR branch
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Lock frontend dependency tree"
+            git push origin "HEAD:$HEAD_REF"
+          fi
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Typecheck and build
+        run: npm run build
