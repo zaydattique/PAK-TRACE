@@ -861,11 +861,13 @@ def distributed_transactions(user=Depends(require_roles("admin"))):
 
 @app.get("/api/distributed/prepared")
 def prepared_transactions(user=Depends(require_roles("admin"))):
+    import psycopg
+    from psycopg.rows import dict_row
     result = []
     unavailable = []
     for node in CITIES:
         try:
-            with connection(node) as conn:
+            with psycopg.connect(settings.admin_databases[node], row_factory=dict_row) as conn:
                 rows = conn.execute(
                     "select gid, prepared, owner, database from pg_prepared_xacts where database=current_database() order by prepared"
                 ).fetchall()
@@ -1191,13 +1193,15 @@ def fdw_query(
 
 
 @app.get("/api/database/replication/verify")
-def verify_replication(user=Depends(current_user)):
+def verify_replication(user=Depends(require_roles("admin"))):
+    import psycopg
+    from psycopg.rows import dict_row
     snapshots = {}
     unavailable = []
     topology = {}
     for node in CITIES:
         try:
-            with connection(node) as conn:
+            with psycopg.connect(settings.admin_databases[node], row_factory=dict_row) as conn:
                 rows = conn.execute(
                     "select code, label, category, active from reference_catalog order by code"
                 ).fetchall()
@@ -1270,12 +1274,14 @@ def verify_replication(user=Depends(current_user)):
 
 
 @app.get("/api/database/replication")
-def replication_state(user=Depends(current_user)):
+def replication_state(user=Depends(require_roles("admin"))):
+    import psycopg
+    from psycopg.rows import dict_row
     output = []
     unavailable = []
     for node in CITIES:
         try:
-            with connection(node) as conn:
+            with psycopg.connect(settings.admin_databases[node], row_factory=dict_row) as conn:
                 pubs = conn.execute("select pubname from pg_publication order by pubname").fetchall()
                 subs = conn.execute("select subname, subenabled from pg_subscription order by subname").fetchall()
                 workers = conn.execute(
