@@ -4,7 +4,7 @@
 
 Phase 2 is complete and its CI passed on commit `55c5d0c3dda156ef36042525b1e09cd9a9324f08`. Phase 3 is now active. This document is the release runbook; it does not claim a live deployment.
 
-Target host: existing shared Ubuntu 24.04 VPS `threezero-main`. It also serves five unrelated production websites. PAK-TRACE must be isolated and must not modify those sites or the host's primary PostgreSQL cluster.
+Target host: existing shared Ubuntu 24.04 VPS `threezero-main`. Public hostname: `paktrace.loop3zero.site`, a dedicated subdomain under the existing Loop3zero domain. It also serves five unrelated production websites, including Loop3zero. PAK-TRACE must be isolated and must not modify those sites or the host's primary PostgreSQL cluster.
 
 ## Hard deployment boundaries
 
@@ -31,7 +31,7 @@ Review the complete output before continuing. Stop if disk headroom is insuffici
 
 ## Step 2: deployment inputs
 
-Before enabling public access, confirm the intended hostname and that its DNS A/AAAA records point to this VPS. HTTPS issuance requires a real hostname; do not substitute an invented domain or expose the application on an unencrypted public port.
+The selected hostname is `paktrace.loop3zero.site`. Create a dedicated DNS A record for this subdomain pointing to the VPS address `104.207.92.140`; do not change the apex `loop3zero.site` record or any existing Loop3zero DNS records. Check for an existing A/AAAA/CNAME record first and resolve any conflict before changing DNS. HTTPS issuance requires the subdomain to resolve to this VPS; do not expose the application on an unencrypted public port.
 
 Generate secrets locally with a password manager or a cryptographically secure generator. Prepare:
 - A runtime environment file based on `deploy/paktrace-runtime.env.example`.
@@ -59,7 +59,7 @@ Bootstrap does not rewrite PostgreSQL configuration or restart clusters. Stop if
 
 Install `deploy/paktrace-api.service` as `/etc/systemd/system/paktrace-api.service`, with the runtime-only file at `/etc/paktrace/paktrace.env`. Confirm the API binds only to `127.0.0.1:18510`.
 
-Copy `deploy/nginx-paktrace.conf` to a new `/etc/nginx/sites-available/paktrace` file and replace its example hostname with the confirmed hostname. Enable only this new site. Do not edit the default site or any existing virtual host. Run `nginx -t` before reload. Configure HTTPS using the host's established certificate process after DNS is verified.
+Copy `deploy/nginx-paktrace.conf` to a new `/etc/nginx/sites-available/paktrace` file and replace its example hostname with `paktrace.loop3zero.site`. Enable only this new site. Do not edit the default site or any existing virtual host. Run `nginx -t` before reload. Configure HTTPS using the host's established certificate process after DNS is verified.
 
 ## Step 5: live verification
 
