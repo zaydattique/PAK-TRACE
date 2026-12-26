@@ -100,3 +100,10 @@ Do not edit historical entries to make old work appear more complete. Append a c
 - Issues found and fixed during verification: backend provisioning import path, psycopg connection bulk execution, overview JSX fragment nesting, explicit React form event types, test email domain validation and Pydantic field-validator import.
 - PR: #1 remains open and draft on implementation/core. No merge performed.
 - Host impact: none. No VPS commands, live migrations, Nginx edits or unrelated website changes were made. Manual browser/device review, HTTPS deployment and multi-device capacity testing remain Phase 3.
+
+### 2026-12-26 | Phase 3 started
+
+- Changed: added docs/PHASE3_DEPLOYMENT.md with isolated release steps, secrets boundaries, database prerequisites, Nginx/systemd procedure, live verification and rollback; added scripts/vps-preflight.sh as a read-only host inspection; linked the runbook from README and updated the phase plan.
+- Verification: inspected the existing deploy templates and VPS operations notes. The runbook pins the Phase 2 tested release SHA and prohibits touching the host's primary PostgreSQL cluster or unrelated Nginx sites.
+- Not performed: no SSH session or remote shell is available in this ChatGPT session. No clone, package install, secret creation, database migration, systemd/Nginx change, HTTPS issuance or website restart has been run on the VPS.
+- Blockers: operator must run the read-only preflight and confirm the public hostname/DNS target before public HTTPS deployment.
