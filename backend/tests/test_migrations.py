@@ -14,6 +14,7 @@ def test_schema_migrations_are_ordered_and_include_recovery_tables():
     assert [path.name for path in migrations] == [
         "001_initial_schema.sql",
         "002_backfill_custody_history.sql",
+        "003_reference_catalog.sql",
     ]
     schema = migrations[0].read_text(encoding="utf-8")
     assert "distributed_transactions" in schema
@@ -25,3 +26,9 @@ def test_legacy_custody_events_are_backfilled_idempotently():
     migration = (ROOT / "migrations" / "002_backfill_custody_history.sql").read_text(encoding="utf-8")
     assert "where not exists" in migration.lower()
     assert "custody_events old" in migration
+
+
+def test_reference_catalog_is_a_separate_replicated_lookup_dataset():
+    migration = (ROOT / "migrations" / "003_reference_catalog.sql").read_text(encoding="utf-8")
+    assert "create table if not exists reference_catalog" in migration.lower()
+    assert "code text primary key" in migration.lower()
