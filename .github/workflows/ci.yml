@@ -1,0 +1,64 @@
+name: PAK-TRACE CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, implementation/core]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: paktrace
+          POSTGRES_PASSWORD: test-password
+          POSTGRES_DB: paktrace_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U paktrace -d paktrace_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      SECRET_KEY: test-only-secret-key-that-is-at-least-32-characters
+      CORS_ORIGINS: http://localhost:5173
+      DATABASE_URL_LAHORE: postgresql://paktrace:test-password@127.0.0.1:5432/paktrace_test
+      DATABASE_URL_KARACHI: postgresql://paktrace:test-password@127.0.0.1:5432/paktrace_test
+      DATABASE_URL_ISLAMABAD: postgresql://paktrace:test-password@127.0.0.1:5432/paktrace_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install backend dependencies
+        run: python -m pip install -r backend/requirements.txt
+      - name: Run backend tests
+        run: pytest -q backend/tests
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package.json
+      - name: Generate deterministic dependency lock
+        run: npm install --package-lock-only --ignore-scripts
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Typecheck and build
+        run: npm run build
