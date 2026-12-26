@@ -720,6 +720,8 @@ def recover_prepared(
     decision: str | None = None,
     user=Depends(require_roles("admin")),
 ):
+    from psycopg.types.json import Jsonb
+
     if city not in CITIES:
         raise HTTPException(400, "Invalid recovery node")
     if not gid.startswith("pt_") or len(gid) != 35 or not gid[3:].isalnum():
@@ -760,7 +762,7 @@ def recover_prepared(
         durable_decision = "commit"
     elif "rollback" in decisions:
         durable_decision = "rollback"
-    elif unavailable or any(node not in journals for node in participants):
+    elif any(node in unavailable or node not in journals for node in participants):
         raise HTTPException(
             503,
             {
