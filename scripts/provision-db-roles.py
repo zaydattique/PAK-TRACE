@@ -50,6 +50,7 @@ def provision() -> None:
                     sql.Identifier(database), role_id
                 )
             )
+            conn.execute("revoke create on schema public from public")
             conn.execute(
                 sql.SQL("grant usage on schema public to {}").format(role_id)
             )
