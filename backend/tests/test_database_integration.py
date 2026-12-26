@@ -24,6 +24,10 @@ from app.main import (
 from app.security import hash_password
 
 
+def admin_db(city):
+    return psycopg.connect(settings.admin_databases[city])
+
+
 ADMIN = {
     "id": 1,
     "name": "System Administrator",
@@ -61,7 +65,7 @@ def test_bootstrapped_fdw_views_return_rows_from_all_city_databases():
         assert verification["checks"]["derived_records_have_local_parent"] is True
     finally:
         for city, case_id in case_ids.items():
-            with connection(city) as conn:
+            with admin_db(city) as conn:
                 conn.execute("delete from cases where id=%s", (case_id,))
                 conn.execute("delete from case_registry where case_id=%s", (case_id,))
 
@@ -108,7 +112,7 @@ def test_two_phase_commit_writes_and_journals_on_each_participant():
             assert journal["state"] == "committed"
     finally:
         for city in CITIES:
-            with connection(city) as conn:
+            with admin_db(city) as conn:
                 conn.execute("delete from distributed_records where gid=%s", (gid,))
                 conn.execute("delete from distributed_transactions where gid=%s", (gid,))
 
@@ -198,8 +202,8 @@ def test_user_provisioning_and_case_assignment_workflows():
         completed = update_assignment_status(assignment_id, "lahore", "completed", ADMIN)
         assert completed["status"] == "completed"
     finally:
-        with connection("lahore") as conn:
+        with admin_db("lahore") as conn:
             conn.execute("delete from cases where id=%s", (case_id,))
             conn.execute("delete from case_registry where case_id=%s", (case_id,))
-        with connection("karachi") as conn:
+        with admin_db("karachi") as conn:
             conn.execute("delete from app_users where lower(email)=lower(%s)", (email,))
