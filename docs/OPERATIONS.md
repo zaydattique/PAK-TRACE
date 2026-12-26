@@ -57,6 +57,16 @@ The final implementation must document the exact paths it actually uses. Propose
 
 Paths must be reconciled with the final implementation before being treated as live facts.
 
+## Fictional demonstration data
+
+After the versioned migrations and administrator bootstrap have completed, fictional classroom records can be inserted on all three nodes with:
+
+```bash
+PAKTRACE_SEED_DEMO=YES python backend/app/seed_demo.py
+```
+
+The explicit environment flag is required. The seed uses stable UUIDs and fixed case/evidence references so rerunning it is idempotent. It must only be run against the PAK-TRACE demonstration databases. It does not create real-world records.
+
 ## Operator commands
 
 The implementation phase must add and test a single command interface, preferably `scripts/paktrace`, with these subcommands:
