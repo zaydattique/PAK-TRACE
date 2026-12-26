@@ -33,6 +33,7 @@ The host already has three PostgreSQL 16 city clusters and a Lahore-to-Karachi l
 - [Operations and VPS deployment](docs/OPERATIONS.md)
 - [Security and code quality](docs/SECURITY_AND_QUALITY.md)
 - [Verification and presentation](docs/VERIFICATION_AND_PRESENTATION.md)
+- [Phase 2 implementation status](docs/PHASE2_STATUS.md)
 - [Project history](docs/PROJECT_HISTORY.md)
 - [Agent instructions](AGENTS.md)
 
