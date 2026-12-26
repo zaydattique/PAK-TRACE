@@ -55,6 +55,8 @@ Case creation fields: title, case_number, city, category, priority and summary. 
 | GET | /api/audit | Authenticated | Return recent audit events; optional city and limit |
 | GET | /api/database/fragmentation | Authenticated | Return per-node counts for cases, case_people and evidence |
 | GET | /api/database/fragmentation/verify | Authenticated | Check node ownership, observed fragment disjointness, derived-parent integrity and union counts; documents its inability to detect records missing from every node |
+| GET | /api/database/fdw?kind=cases%7Cpeople%7Cevidence | Authenticated | Run bounded source-attributed cross-city reads through the available FDW coordinator; returns partial/unavailable nodes |
+| GET | /api/database/replication/verify | Authenticated | Compare actual reference_catalog rows on Karachi/Islamabad with Lahore and report subscription worker state |
 | GET | /api/database/replication | Authenticated | Inspect PostgreSQL publications, subscriptions and workers with per-node unavailable states |
 
 The fragmentation route currently returns counts only. It is not yet a completeness, disjointness or reconstruction proof. Replication inspection remains a raw catalog view and needs robust unavailable-node handling and interpretation.
