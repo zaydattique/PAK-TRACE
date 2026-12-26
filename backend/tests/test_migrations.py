@@ -15,6 +15,7 @@ def test_schema_migrations_are_ordered_and_include_recovery_tables():
         "001_initial_schema.sql",
         "002_backfill_custody_history.sql",
         "003_reference_catalog.sql",
+        "004_concurrency_lab.sql",
     ]
     schema = migrations[0].read_text(encoding="utf-8")
     assert "distributed_transactions" in schema
@@ -32,3 +33,9 @@ def test_reference_catalog_is_a_separate_replicated_lookup_dataset():
     migration = (ROOT / "migrations" / "003_reference_catalog.sql").read_text(encoding="utf-8")
     assert "create table if not exists reference_catalog" in migration.lower()
     assert "code text primary key" in migration.lower()
+
+
+def test_concurrency_lab_uses_an_isolated_probe_table():
+    migration = (ROOT / "migrations" / "004_concurrency_lab.sql").read_text(encoding="utf-8")
+    assert "create table if not exists concurrency_lab" in migration.lower()
+    assert "value integer not null default 0" in migration.lower()
