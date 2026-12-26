@@ -155,10 +155,21 @@ def case_detail(case_id:str,city:str,user=Depends(current_user)):
         if not case: raise HTTPException(404,"Case not found on selected city node")
         people=conn.execute("select * from case_people where case_id=%s order by created_at",(case_id,)).fetchall()
         evidence=conn.execute("select * from evidence where case_id=%s order by created_at desc",(case_id,)).fetchall()
+        custody=conn.execute(
+            """
+            select h.id, h.evidence_id, e.reference_code, h.from_handler, h.to_handler,
+                   h.action, h.notes, h.created_at
+            from evidence_custody_events h
+            join evidence e on e.id=h.evidence_id
+            where e.case_id=%s
+            order by h.created_at desc, h.id desc
+            """,
+            (case_id,),
+        ).fetchall()
         notes=conn.execute("select * from case_notes where case_id=%s order by created_at desc",(case_id,)).fetchall()
         events=conn.execute("select * from audit_events where entity_id=%s order by created_at desc limit 30",(case_id,)).fetchall()
     def clean(rows): return [{k:(v.isoformat() if hasattr(v,"isoformat") else v) for k,v in r.items()} for r in rows]
-    return {"case":clean([case])[0],"people":clean(people),"evidence":clean(evidence),"notes":clean(notes),"events":clean(events)}
+    return {"case":clean([case])[0],"people":clean(people),"evidence":clean(evidence),"custody":clean(custody),"notes":clean(notes),"events":clean(events)}
 
 @app.patch("/api/cases/{case_id}/status")
 def update_status(case_id:str,city:str,status:str,user=Depends(require_roles("admin","investigator"))):
