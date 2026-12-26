@@ -650,6 +650,95 @@ def recover_prepared(city: str, gid: str, decision: str, user=Depends(require_ro
     return {"gid": gid, "decision": decision, "state": final_state, "unresolved": unresolved}
 
 
+@app.get("/api/database/fdw")
+def fdw_query(
+    kind: str = Query("cases", pattern="^(cases|people|evidence)$"),
+    city: str | None = None,
+    q: str = Query("", max_length=100),
+    limit: int = Query(50, ge=1, le=100),
+    user=Depends(current_user),
+):
+    if city and city not in CITIES:
+        raise HTTPException(400, "Unknown city")
+    coordinator = None
+    coordinator_conn = None
+    for candidate in CITIES:
+        try:
+            coordinator_conn = connection(candidate)
+            coordinator = candidate
+            break
+        except Exception:
+            continue
+    if coordinator is None or coordinator_conn is None:
+        raise HTTPException(503, "No city node is available to coordinate the FDW query")
+
+    selected = [city] if city else list(CITIES)
+    items = []
+    unavailable = []
+    try:
+        with coordinator_conn as conn:
+            conn.execute("set statement_timeout = '7000ms'")
+            for source in selected:
+                schema = "public" if source == coordinator else f"fdw_{source}"
+                try:
+                    if kind == "cases":
+                        rows = conn.execute(
+                            f"""
+                            select id::text as id, case_number, title, status, priority, category,
+                                   created_at, '{source}'::text as source_node
+                            from {schema}.cases
+                            where (%s='' or title ilike %s or case_number ilike %s)
+                            order by created_at desc limit %s
+                            """,
+                            (q, f"%{q}%", f"%{q}%", limit),
+                        ).fetchall()
+                    elif kind == "people":
+                        rows = conn.execute(
+                            f"""
+                            select p.id::text as id, p.case_id::text as case_id, p.full_name,
+                                   p.relationship, p.phone, p.details, p.created_at,
+                                   c.case_number, c.title as case_title, '{source}'::text as source_node
+                            from {schema}.case_people p join {schema}.cases c on c.id=p.case_id
+                            where (%s='' or p.full_name ilike %s or c.case_number ilike %s)
+                            order by p.created_at desc limit %s
+                            """,
+                            (q, f"%{q}%", f"%{q}%", limit),
+                        ).fetchall()
+                    else:
+                        rows = conn.execute(
+                            f"""
+                            select e.id::text as id, e.case_id::text as case_id, e.title,
+                                   e.evidence_type, e.reference_code, e.description, e.created_at,
+                                   c.case_number, c.title as case_title, latest.to_handler as current_handler,
+                                   '{source}'::text as source_node
+                            from {schema}.evidence e join {schema}.cases c on c.id=e.case_id
+                            left join lateral (
+                                select to_handler from {schema}.evidence_custody_events
+                                where evidence_id=e.id order by created_at desc, id desc limit 1
+                            ) latest on true
+                            where (%s='' or e.title ilike %s or e.reference_code ilike %s or c.case_number ilike %s)
+                            order by e.created_at desc limit %s
+                            """,
+                            (q, f"%{q}%", f"%{q}%", f"%{q}%", limit),
+                        ).fetchall()
+                    items.extend([
+                        {key: (value.isoformat() if hasattr(value, "isoformat") else value) for key, value in row.items()}
+                        for row in rows
+                    ])
+                except Exception:
+                    unavailable.append(source)
+    except Exception as exc:
+        raise HTTPException(503, "The selected FDW coordinator became unavailable") from exc
+    items.sort(key=lambda row: row.get("created_at", ""), reverse=True)
+    return {
+        "kind": kind,
+        "coordinator": coordinator,
+        "items": items[:limit],
+        "complete": not unavailable,
+        "unavailable_nodes": unavailable,
+    }
+
+
 @app.get("/api/database/replication")
 def replication_state(user=Depends(current_user)):
     output = []
