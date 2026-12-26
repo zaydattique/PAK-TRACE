@@ -50,10 +50,22 @@ def apply_migrations(city: str) -> None:
         from app.fdw import connection_parts
         from psycopg import sql
         app_user = connection_parts(settings.databases[city])["user"]
+        monitor_user = connection_parts(settings.monitor_databases[city])["user"]
         conn.execute(
             sql.SQL("grant select, insert, update on all tables in schema public to {}").format(
                 sql.Identifier(app_user)
             )
+        )
+        conn.execute(
+            sql.SQL("grant delete on table concurrency_lab to {}").format(sql.Identifier(app_user))
+        )
+        conn.execute(
+            sql.SQL("grant select on table reference_catalog, distributed_records to {}").format(
+                sql.Identifier(monitor_user)
+            )
+        )
+        conn.execute(
+            sql.SQL("grant usage on schema public to {}").format(sql.Identifier(monitor_user))
         )
         conn.execute(
             sql.SQL("grant usage, select on all sequences in schema public to {}").format(
