@@ -183,6 +183,23 @@ def create_user(data: UserCreate, user=Depends(require_roles("admin"))):
     return {**row, "city": data.city, "created_at": row["created_at"].isoformat()}
 
 
+@app.patch("/api/users/{user_id}/status")
+def update_user_status(user_id: int, city: str, data: UserStatus, user=Depends(require_roles("admin"))):
+    if city not in CITIES:
+        raise HTTPException(400, "Unknown city")
+    if city == user["city"] and user_id == user["id"] and not data.active:
+        raise HTTPException(409, "You cannot deactivate your own active session")
+    with connection(city) as conn:
+        row = conn.execute(
+            "update app_users set active=%s where id=%s returning id,name,email,role,active",
+            (data.active, user_id),
+        ).fetchone()
+        if not row:
+            raise HTTPException(404, "User not found")
+        log_event(conn, user, "user.status_changed", "user", user_id, f"active={data.active}; city={city}")
+    return {**row, "city": city}
+
+
 @app.get("/api/dashboard")
 def dashboard(user=Depends(current_user)):
     totals = {"cases": 0, "open": 0, "evidence": 0, "people": 0}
