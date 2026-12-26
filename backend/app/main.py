@@ -529,6 +529,36 @@ def two_phase_commit(data: DistributedWrite, user=Depends(require_roles("admin")
     return {"gid": gid, "decision": "commit", "state": "committed", "participants": participants}
 
 
+@app.get("/api/distributed/transactions")
+def distributed_transactions(user=Depends(require_roles("admin"))):
+    items = []
+    unavailable = []
+    for node in CITIES:
+        try:
+            with connection(node) as conn:
+                rows = conn.execute(
+                    """
+                    select gid, coordinator, participants, decision, state, created_by,
+                           created_at, updated_at
+                    from distributed_transactions
+                    order by created_at desc limit 100
+                    """
+                ).fetchall()
+                items.extend([
+                    {
+                        **row,
+                        "created_at": row["created_at"].isoformat(),
+                        "updated_at": row["updated_at"].isoformat(),
+                    }
+                    for row in rows
+                ])
+        except Exception:
+            unavailable.append(node)
+    unique = {row["gid"]: row for row in items}
+    ordered = sorted(unique.values(), key=lambda row: row["created_at"], reverse=True)
+    return {"items": ordered, "complete": not unavailable, "unavailable_nodes": unavailable}
+
+
 @app.get("/api/distributed/prepared")
 def prepared_transactions(user=Depends(require_roles("admin"))):
     result=[]
