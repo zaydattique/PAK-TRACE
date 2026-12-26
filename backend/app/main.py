@@ -197,7 +197,6 @@ def add_evidence(case_id:str,city:str,data:EvidenceCreate,user=Depends(require_r
     with connection(city) as conn:
         if not conn.execute("select id from cases where id=%s",(case_id,)).fetchone(): raise HTTPException(404,"Case not found")
         row=conn.execute("insert into evidence(id,case_id,title,evidence_type,reference_code,description,created_by) values(%s,%s,%s,%s,%s,%s,%s) returning *",(eid,case_id,data.title,data.evidence_type,data.reference_code,data.description,user["id"])).fetchone()
-        conn.execute("insert into custody_events(evidence_id,action,handler_name,notes,actor_id) values(%s,'registered',%s,'Initial evidence registration',%s)",(eid,user["name"],user["id"]))
         conn.execute("insert into evidence_custody_events(evidence_id,to_handler,action,notes,actor_id) values(%s,%s,'registered','Initial evidence registration',%s)",(eid,user["name"],user["id"]))
         log_event(conn,user,"evidence.registered","case",case_id,data.reference_code)
     return {**row,"created_at":row["created_at"].isoformat()}
