@@ -7,67 +7,86 @@
 
 ## Objective
 
-Deliver a complete, presentation-ready inter-city investigation system that demonstrates distributed database concepts through real PostgreSQL operations and usable investigation workflows. The system must be usable from desktop and mobile browsers and must allow several devices to use the application concurrently, subject to the capacity of the host.
+Deliver a complete, presentation-ready inter-city investigation system that demonstrates distributed database concepts through real PostgreSQL operations and usable investigation workflows. The application must work from desktop and mobile browsers and support concurrent devices subject to actual host capacity.
 
 ## Scope
 
-The application will support:
+- Secure sign-in and role-based access for administrators, investigators and read-only reviewers.
+- Case creation, city ownership, status changes, notes, assignments and cross-city references.
+- People associated with cases in roles such as suspect, witness and victim.
+- Evidence registration, metadata, custody transfers and append-only custody history.
+- Investigation timelines and audit history.
+- Live city-node health and database connectivity.
+- Local and cross-city search with source-node attribution.
+- A distributed database laboratory demonstrating fragmentation, replication, FDW, concurrency, network isolation and prepared-transaction recovery.
+- Fictional seed data and a guided presentation scenario.
 
-- Secure sign-in and role-based access for system administrators, investigators and read-only reviewers.
-- Case creation, assignment, status changes, notes and cross-city case references.
-- Persons associated with cases in clearly defined roles such as suspect, witness and victim.
-- Evidence registration, metadata, custody transfers and an append-only custody history.
-- Investigation activity timelines and audit history.
-- City-node health and database connectivity based on live checks.
-- Local and cross-city searches with source-node attribution.
-- A distributed database laboratory that demonstrates fragmentation, replication, FDW queries, concurrency, network isolation and prepared-transaction recovery.
-- Seeded fictional data and a guided presentation scenario.
-
-Out of scope: real policing use, real personal/criminal data, public self-registration, facial recognition, automated guilt scoring, external law-enforcement integrations and claims of legal evidentiary validity.
+Out of scope: operational policing, real personal/criminal data, public self-registration, facial recognition, automated guilt scoring, external law-enforcement integrations and claims of legal evidentiary validity.
 
 ## Delivery phases
 
-### Phase 1: Specification and database foundation
+### Phase 1: Project specification and agent handover
 
-- Complete the architecture, schema, data ownership and API contracts.
-- Configure three independent PostgreSQL 16 city databases.
-- Implement horizontal fragmentation and derived fragmentation with integrity constraints.
-- Configure and verify logical replication for the selected replicated dataset.
-- Configure postgres_fdw and global views/queries with clear source attribution.
-- Establish authentication, audit events, migration strategy and fictional seed data.
-- Add automated database tests for completeness, disjointness, reconstruction and replication correctness.
+Deliver a complete repository-level specification so a new developer can continue without needing the original conversation or separate project files.
 
-**Exit condition:** schema and migrations can be applied reproducibly; all three nodes are independently reachable; fragmentation invariants pass; replication and FDW queries return verified data.
+- Establish AGENTS.md with non-negotiable implementation, security, testing and VPS safety rules.
+- Document the current architecture and trust boundaries.
+- Document node topology, data ownership, fragmentation, replication, FDW, concurrency and prepared-transaction design.
+- Document the current API inventory and known limitations.
+- Document repository structure and responsibility of each important file.
+- Document the VPS facts already observed, deployment constraints, operational expectations and commands that must not be treated as implemented until verified.
+- Document project history, current commit/PR baseline, known technical debt and verification status.
+- Define the remaining delivery phases, acceptance criteria, privacy policy and academic presentation requirements.
+- Reconcile all documentation with the code that actually exists. Planned features must be labelled as planned.
 
-### Phase 2: Application, distributed operations and presentation
+**Phase 1 exit condition:** a fresh agent can clone the repository, read README.md and AGENTS.md, follow the documentation index, identify the exact implementation gaps and continue on PR #1 without relying on prior chat context. No live deployment or unverified database feature is claimed as complete.
 
-- Implement the complete responsive React application and FastAPI API.
-- Complete case, person, evidence, custody, assignment, timeline and audit workflows.
-- Implement MVCC/row-lock concurrency demonstrations and genuine two-phase commit using PREPARE TRANSACTION, COMMIT PREPARED and ROLLBACK PREPARED.
-- Implement node isolation, local autonomy, reconnection and recovery workflows with visible evidence of the actual database state.
-- Add role/security tests, API tests, browser tests and multi-device verification.
-- Deploy from this repository to the VPS without disrupting existing services.
-- Produce the final report, slide deck, viva questions and screenshot guide from verified implementation evidence.
+### Phase 2: Application and distributed database implementation
 
-**Exit condition:** all critical user journeys and distributed database demonstrations pass; health indicators are sourced from real checks; a clean deployment and recovery procedure is documented and rehearsed.
+- Replace bootstrap-only schema management with versioned migrations and least-privilege database roles.
+- Complete authentication, role enforcement, account consistency and secure session handling.
+- Complete case, person, evidence, custody, assignment, notes, audit and search workflows.
+- Complete top-level People and Evidence screens and remove dead-end placeholder navigation.
+- Implement horizontal fragmentation, derived fragmentation and database-backed completeness, disjointness and reconstruction checks.
+- Configure postgres_fdw and bounded global queries with source-node attribution and explicit partial/unavailable results.
+- Define and configure the final logical replication topology, monitoring, lag reporting and recovery.
+- Implement genuine MVCC/row-lock demonstrations and a durable two-phase commit coordinator/recovery workflow.
+- Handle node outages, local autonomy, reconnect and reconciliation safely.
+- Add backend, database, API contract, frontend and browser tests; pin dependencies and commit lockfiles.
+- Refactor existing code into clear modules without duplicating behaviour.
+
+**Phase 2 exit condition:** core workflows and distributed database demonstrations are implemented, automated tests pass, and all displayed system state comes from real database checks.
+
+### Phase 3: Release, VPS deployment and academic presentation
+
+- Re-fetch main, review the complete PR diff and resolve integration issues.
+- Run clean-clone installation, migrations, backend tests, frontend typecheck/build and database integration tests.
+- Review secrets, permissions, SQL safety, audit integrity and network exposure.
+- Deploy the exact verified commit to a dedicated PAK-TRACE path/service and HTTPS virtual host on the shared VPS.
+- Preserve all unrelated websites and services; verify them before and after deployment.
+- Test from multiple independent devices and record the tested commit SHA.
+- Prepare the report, slides, viva guide, screenshot guide and reproducible demonstration using verified implementation evidence only.
+
+**Phase 3 exit condition:** a clean deployment is repeatable and recoverable, all release checks are recorded, multiple devices complete core workflows and academic deliverables match the tested build.
 
 ## Acceptance criteria
 
 1. Each city node has its own database instance and independent data ownership.
-2. Fragmentation can be reconstructed and satisfies documented completeness and disjointness checks.
-3. Derived fragments remain consistent with their parent records.
-4. Logical replication is configured, monitored and verified by comparing actual source and subscriber data.
-5. FDW queries retrieve records from remote nodes and identify their source.
-6. During a controlled partition, a reachable city can perform permitted local operations; remote-dependent operations fail clearly and safely.
-7. Reconnection procedures reconcile or report outstanding work without silently discarding records.
-8. Concurrent updates demonstrate PostgreSQL MVCC and row-lock behaviour, including conflict handling.
-9. Two-phase commit uses PostgreSQL prepared transactions and has a tested recovery path for in-doubt transactions.
+2. Fragmentation predicates are collectively exhaustive and mutually exclusive for valid records.
+3. Derived records remain with their parent case and cannot be orphaned or written to the wrong city.
+4. Logical replication is configured, monitored and verified by comparing actual publisher/subscriber state.
+5. FDW queries retrieve remote records and identify their source node.
+6. During a controlled partition, permitted local operations continue while remote-dependent operations report partial/unavailable state accurately.
+7. Reconnection and recovery do not silently discard or duplicate records.
+8. Concurrent updates demonstrate PostgreSQL MVCC and row-lock behaviour with tested conflict handling.
+9. Two-phase commit uses PostgreSQL prepared transactions and has a tested in-doubt recovery path.
 10. Authentication, authorization, validation and audit logging are enforced by the backend.
 11. Desktop and mobile layouts support the same core workflows.
-12. A second and third device can use the system at the same time in a live presentation test.
+12. Multiple independent devices can use the system concurrently within measured host capacity.
 13. Tests and documentation distinguish passed, failed and not-yet-run checks.
-14. The production VPS deployment does not change unrelated website services or expose database ports publicly.
+14. VPS deployment does not change unrelated services or expose PostgreSQL ports publicly.
+15. All demonstration data is fictional and all academic claims are supported by captured evidence.
 
-## Project ownership and decisions
+## Project ownership
 
-Dua Fatima is the student project owner. The repository is the source of truth for requirements, implementation and evidence. Any change to scope, schema or deployment must be recorded in the relevant documentation and reflected in tests.
+Dua Fatima is the student project owner. The repository is the source of truth for requirements, implementation and evidence. Any change to scope, schema or deployment must be reflected in documentation and tests.
