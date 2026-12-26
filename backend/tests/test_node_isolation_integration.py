@@ -57,6 +57,6 @@ def test_city_database_outage_returns_partial_global_results_and_recovers():
         assert recovered["unavailable_nodes"] == []
         assert {row["source_node"] for row in recovered["items"]} == {"lahore"}
     finally:
-        with connection("lahore") as conn:
-            conn.execute("delete from cases where id=%s", (case_id,))
-            conn.execute("delete from case_registry where case_id=%s", (case_id,))
+        with psycopg.connect(settings.admin_databases["lahore"]) as cleanup_conn:
+            cleanup_conn.execute("delete from cases where id=%s", (case_id,))
+            cleanup_conn.execute("delete from case_registry where case_id=%s", (case_id,))
