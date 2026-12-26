@@ -17,7 +17,7 @@ def connection_parts(dsn: str) -> dict[str, str]:
 
 
 def configure_node_fdw(admin_conn, local_app_user: str, remote_urls: dict[str, str], local_city: str) -> None:
-    """Configure read-only foreign schemas for the two other city nodes."""
+    """Configure read-only foreign schemas and source-attributed global views."""
     admin_conn.execute("create extension if not exists postgres_fdw")
     for remote_city in CITIES:
         if remote_city == local_city:
@@ -76,28 +76,6 @@ def configure_node_fdw(admin_conn, local_app_user: str, remote_urls: dict[str, s
                 table_list, sql.Identifier(server), sql.Identifier(schema)
             )
         )
-        sources = [(city, "public" if city == local_city else f"fdw_{city}") for city in CITIES]
-        case_selects = [
-            f"select '{city}'::text as source_node, id, case_number, title, status, priority, category, created_at from {schema}.cases"
-            for city, schema in sources
-        ]
-        people_selects = [
-            f"select '{city}'::text as source_node, p.id, p.case_id, p.full_name, p.relationship, p.phone, p.details, p.created_at, c.case_number, c.title as case_title from {schema}.case_people p join {schema}.cases c on c.id=p.case_id"
-            for city, schema in sources
-        ]
-        evidence_selects = [
-            f"select '{city}'::text as source_node, e.id, e.case_id, e.title, e.evidence_type, e.reference_code, e.description, e.created_at, c.case_number, c.title as case_title, latest.to_handler as current_handler from {schema}.evidence e join {schema}.cases c on c.id=e.case_id left join lateral (select to_handler from {schema}.evidence_custody_events where evidence_id=e.id order by created_at desc, id desc limit 1) latest on true"
-            for city, schema in sources
-        ]
-        for view, selects in (
-            ("distributed_global_cases", case_selects),
-            ("distributed_global_people", people_selects),
-            ("distributed_global_evidence", evidence_selects),
-        ):
-            admin_conn.execute(
-                sql.SQL("create or replace view {} as ").format(sql.Identifier(view))
-                + sql.SQL(" union all ").join(sql.SQL(select) for select in selects)
-            )
         admin_conn.execute(
             sql.SQL("grant usage on schema {} to {}").format(
                 sql.Identifier(schema), sql.Identifier(local_app_user)
@@ -107,6 +85,29 @@ def configure_node_fdw(admin_conn, local_app_user: str, remote_urls: dict[str, s
             sql.SQL("grant select on all tables in schema {} to {}").format(
                 sql.Identifier(schema), sql.Identifier(local_app_user)
             )
+        )
+
+    sources = [(city, "public" if city == local_city else f"fdw_{city}") for city in CITIES]
+    case_selects = [
+        f"select '{city}'::text as source_node, id, case_number, title, status, priority, category, created_at from {schema}.cases"
+        for city, schema in sources
+    ]
+    people_selects = [
+        f"select '{city}'::text as source_node, p.id, p.case_id, p.full_name, p.relationship, p.phone, p.details, p.created_at, c.case_number, c.title as case_title from {schema}.case_people p join {schema}.cases c on c.id=p.case_id"
+        for city, schema in sources
+    ]
+    evidence_selects = [
+        f"select '{city}'::text as source_node, e.id, e.case_id, e.title, e.evidence_type, e.reference_code, e.description, e.created_at, c.case_number, c.title as case_title, latest.to_handler as current_handler from {schema}.evidence e join {schema}.cases c on c.id=e.case_id left join lateral (select to_handler from {schema}.evidence_custody_events where evidence_id=e.id order by created_at desc, id desc limit 1) latest on true"
+        for city, schema in sources
+    ]
+    for view, selects in (
+        ("distributed_global_cases", case_selects),
+        ("distributed_global_people", people_selects),
+        ("distributed_global_evidence", evidence_selects),
+    ):
+        admin_conn.execute(
+            sql.SQL("create or replace view {} as ").format(sql.Identifier(view))
+            + sql.SQL(" union all ").join(sql.SQL(select) for select in selects)
         )
 
 
