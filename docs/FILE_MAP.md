@@ -16,6 +16,8 @@ This map describes the current implementation branch. Update it whenever a major
 
 - backend/migrations/: ordered, checksum-verified PostgreSQL schema migrations.
 - backend/app/seed_demo.py: opt-in deterministic fictional seed data for all three cities.
+- scripts/vps-preflight.sh: read-only shared-host deployment preflight.
+- docs/PHASE3_DEPLOYMENT.md: isolated VPS release, verification and rollback runbook.
 - deploy/paktrace-runtime.env.example: runtime-only environment template with app and monitoring URLs, excluding bootstrap administrator credentials.
 - backend/app/fdw.py: postgres_fdw foreign server, mapping, foreign schema and global view setup.
 - backend/app/replication.py: Lahore reference publication and Karachi/Islamabad subscription setup.
