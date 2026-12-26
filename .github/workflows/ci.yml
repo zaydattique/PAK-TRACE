@@ -24,6 +24,7 @@ jobs:
       PAKTRACE_REPLICATION_PASSWORD: test-replication-password-2026
       DEFAULT_ADMIN_EMAIL: admin@paktrace.local
       DEFAULT_ADMIN_PASSWORD: Fictional-Demo-Admin-2026
+      PAKTRACE_INTEGRATION_TESTS: YES
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
