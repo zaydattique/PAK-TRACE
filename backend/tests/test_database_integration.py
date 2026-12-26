@@ -1,5 +1,8 @@
+import pytest
 import time
 from uuid import uuid4
+
+pytestmark = pytest.mark.integration
 
 import psycopg
 from psycopg import sql
