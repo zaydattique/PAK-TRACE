@@ -15,6 +15,7 @@ This map describes the current implementation branch. Update it whenever a major
 ## Backend
 
 - backend/migrations/: ordered, checksum-verified PostgreSQL schema migrations.
+- backend/app/seed_demo.py: opt-in deterministic fictional seed data for all three cities.
 - backend/tests/: backend security, configuration and migration unit tests.
 
 ## Backend
