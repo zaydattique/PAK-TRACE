@@ -593,6 +593,7 @@ def two_phase_commit(data: DistributedWrite, user=Depends(require_roles("admin")
 
     observed_decisions = set()
     unavailable = []
+    journal_count = 0
     for node in participants:
         try:
             with connection(node) as conn:
@@ -601,6 +602,7 @@ def two_phase_commit(data: DistributedWrite, user=Depends(require_roles("admin")
                     (gid,),
                 ).fetchone()
                 if journal:
+                    journal_count += 1
                     observed_decisions.add(journal["decision"])
         except Exception:
             unavailable.append(node)
@@ -609,7 +611,9 @@ def two_phase_commit(data: DistributedWrite, user=Depends(require_roles("admin")
         raise HTTPException(503, {"message": "Conflicting durable coordinator decisions require manual reconciliation.", "gid": gid})
     if "commit" in observed_decisions:
         decision = "commit"
-    elif unavailable or len(observed_decisions) != len({"preparing"}):
+    elif "rollback" in observed_decisions:
+        decision = "rollback"
+    elif unavailable or journal_count != len(participants):
         raise HTTPException(503, {"message": "The coordinator decision cannot yet be established safely.", "gid": gid, "unavailable_nodes": unavailable})
     else:
         decision = "rollback"
