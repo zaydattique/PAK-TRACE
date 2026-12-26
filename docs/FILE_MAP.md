@@ -18,6 +18,9 @@ This map describes the current implementation branch. Update it whenever a major
 - backend/app/seed_demo.py: opt-in deterministic fictional seed data for all three cities.
 - backend/app/fdw.py: postgres_fdw foreign server, mapping, foreign schema and global view setup.
 - backend/app/replication.py: Lahore reference publication and Karachi/Islamabad subscription setup.
+- backend/migrations/: ordered schema migrations, including concurrency lab, assignments, case registry and case-insensitive email index.
+- backend/tests/test_database_integration.py: live PostgreSQL integration coverage for FDW, replication, 2PC, recovery, MVCC and assignments.
+- backend/tests/test_case_registry_integration.py: verifies missing-fragment detection.
 - scripts/provision-db-roles.py: creates dedicated application logins with restricted database privileges.
 - .github/workflows/ci.yml: backend test and frontend build workflow.
 - backend/tests/: backend security, configuration and migration unit tests.
