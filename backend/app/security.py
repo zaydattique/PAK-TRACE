@@ -4,33 +4,56 @@ from passlib.context import CryptContext
 from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
 from .config import settings
-from .db import connection
+from .db import CITIES, connection
 
 pwd = CryptContext(schemes=["bcrypt"], deprecated="auto")
 oauth = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
+
 def hash_password(value: str) -> str:
     return pwd.hash(value)
 
-def verify_password(value: str, hashed: str) -> bool:
-    return pwd.verify(value, hashed)
 
-def issue_token(user: dict) -> str:
-    payload = {"sub": str(user["id"]), "role": user["role"], "exp": datetime.now(timezone.utc) + timedelta(minutes=settings.token_minutes)}
+def verify_password(value: str, hashed: str) -> bool:
+    try:
+        return pwd.verify(value, hashed)
+    except (ValueError, TypeError):
+        return False
+
+
+def issue_token(user: dict, city: str) -> str:
+    payload = {
+        "sub": str(user["id"]),
+        "role": user["role"],
+        "city": city,
+        "exp": datetime.now(timezone.utc) + timedelta(minutes=settings.token_minutes),
+    }
     return jwt.encode(payload, settings.secret_key, algorithm="HS256")
+
 
 def current_user(token: str = Depends(oauth)):
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=["HS256"])
         uid = int(payload["sub"])
-    except (JWTError, ValueError, KeyError):
+        city = payload["city"]
+        if city not in CITIES:
+            raise ValueError("Invalid account node")
+    except (JWTError, ValueError, KeyError, TypeError):
         raise HTTPException(401, "Session expired. Sign in again.")
-    for city in ("lahore", "karachi", "islamabad"):
+
+    try:
         with connection(city) as conn:
-            row = conn.execute("select id, name, email, role, active from app_users where id=%s", (uid,)).fetchone()
-            if row and row["active"]:
-                return row
+            row = conn.execute(
+                "select id, name, email, role, active from app_users where id=%s",
+                (uid,),
+            ).fetchone()
+    except Exception:
+        raise HTTPException(503, "Your account node is temporarily unavailable.")
+
+    if row and row["active"]:
+        return {**row, "city": city}
     raise HTTPException(401, "Account is unavailable")
+
 
 def require_roles(*roles):
     def guard(user=Depends(current_user)):
