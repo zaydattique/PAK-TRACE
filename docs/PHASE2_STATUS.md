@@ -46,7 +46,7 @@ No VPS services, PostgreSQL clusters, Nginx configuration or unrelated websites 
 3. Configure least-privilege migration and application database roles without exposing PostgreSQL publicly.
 4. Implement and verify postgres_fdw foreign servers, mappings, foreign tables and bounded cross-city queries.
 5. Define the final logical replication topology, monitoring, lag reporting, conflict policy and reseed procedure.
-6. Extend fragmentation checks with an independent authoritative registry if the academic requirement demands proof of records missing from all fragments.
+6. Add an independent authoritative registry if the academic requirement demands proof of records missing from all fragments.
 7. Add robust partial/unavailable states to all global dashboard, case, audit and database-inspection APIs.
 8. Complete distributed transaction status visibility and run participant-failure and process-crash recovery tests.
 9. Complete remaining investigation workflows, account provisioning and role-matrix coverage.
