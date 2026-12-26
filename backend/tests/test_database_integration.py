@@ -47,6 +47,10 @@ def test_bootstrapped_fdw_views_return_rows_from_all_city_databases():
                     """,
                     (case_id, f"PT-CI-{suffix}-{city}", f"FDW {city}", city),
                 )
+                conn.execute(
+                    "insert into case_registry(case_id,case_number,owner_city,registered_by) values(%s,%s,%s,1)",
+                    (case_id, f"PT-CI-{suffix}-{city}", city),
+                )
         result = fdw_query("cases", None, f"PT-CI-{suffix}", 20, ADMIN)
         assert result["complete"] is True
         assert {row["source_node"] for row in result["items"]} == set(CITIES)
