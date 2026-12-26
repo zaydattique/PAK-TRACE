@@ -37,6 +37,10 @@ class EvidenceCreate(BaseModel):
 class NoteCreate(BaseModel):
     body: str = Field(min_length=2, max_length=4000)
 
+class CustodyTransfer(BaseModel):
+    to_handler: str = Field(min_length=2, max_length=160)
+    notes: str = Field(default="", max_length=2000)
+
 def log_event(conn, actor, action, entity_type, entity_id, detail=""):
     conn.execute("insert into audit_events(actor_id, actor_name, action, entity_type, entity_id, detail) values (%s,%s,%s,%s,%s,%s)",
         (actor["id"], actor["name"], action, entity_type, str(entity_id), detail))
@@ -185,6 +189,115 @@ def add_evidence(case_id:str,city:str,data:EvidenceCreate,user=Depends(require_r
         conn.execute("insert into custody_events(evidence_id,action,handler_name,notes,actor_id) values(%s,'registered',%s,'Initial evidence registration',%s)",(eid,user["name"],user["id"]))
         log_event(conn,user,"evidence.registered","case",case_id,data.reference_code)
     return {**row,"created_at":row["created_at"].isoformat()}
+
+@app.get("/api/people")
+def list_people(city: str | None = None, q: str = "", limit: int = Query(100, ge=1, le=200), user=Depends(current_user)):
+    if city and city not in CITIES:
+        raise HTTPException(400, "Unknown city")
+    selected = [city] if city else list(CITIES)
+    items = []
+    unavailable = []
+    for node in selected:
+        try:
+            with connection(node) as conn:
+                rows = conn.execute(
+                    """
+                    select p.id, p.case_id, p.full_name, p.relationship, p.phone,
+                           p.details, p.created_at, c.case_number, c.title as case_title
+                    from case_people p
+                    join cases c on c.id=p.case_id
+                    where (%s='' or p.full_name ilike %s or c.case_number ilike %s
+                           or p.relationship ilike %s)
+                    order by p.created_at desc limit %s
+                    """,
+                    (q, f"%{q}%", f"%{q}%", f"%{q}%", limit),
+                ).fetchall()
+                items.extend([{**row, "city": node, "created_at": row["created_at"].isoformat()} for row in rows])
+        except Exception:
+            unavailable.append(node)
+    items.sort(key=lambda row: row["created_at"], reverse=True)
+    return {"items": items[:limit], "complete": not unavailable, "unavailable_nodes": unavailable}
+
+
+@app.get("/api/evidence")
+def list_evidence(city: str | None = None, q: str = "", limit: int = Query(100, ge=1, le=200), user=Depends(current_user)):
+    if city and city not in CITIES:
+        raise HTTPException(400, "Unknown city")
+    selected = [city] if city else list(CITIES)
+    items = []
+    unavailable = []
+    for node in selected:
+        try:
+            with connection(node) as conn:
+                rows = conn.execute(
+                    """
+                    select e.id, e.case_id, e.title, e.evidence_type, e.reference_code,
+                           e.description, e.created_at, c.case_number, c.title as case_title,
+                           latest.to_handler as current_handler, latest.created_at as custody_updated_at
+                    from evidence e
+                    join cases c on c.id=e.case_id
+                    left join lateral (
+                        select to_handler, created_at
+                        from evidence_custody_events
+                        where evidence_id=e.id
+                        order by created_at desc, id desc limit 1
+                    ) latest on true
+                    where (%s='' or e.title ilike %s or e.reference_code ilike %s
+                           or e.evidence_type ilike %s or c.case_number ilike %s)
+                    order by e.created_at desc limit %s
+                    """,
+                    (q, f"%{q}%", f"%{q}%", f"%{q}%", f"%{q}%", limit),
+                ).fetchall()
+                items.extend([
+                    {
+                        **row,
+                        "city": node,
+                        "created_at": row["created_at"].isoformat(),
+                        "custody_updated_at": row["custody_updated_at"].isoformat() if row["custody_updated_at"] else None,
+                    }
+                    for row in rows
+                ])
+        except Exception:
+            unavailable.append(node)
+    items.sort(key=lambda row: row["created_at"], reverse=True)
+    return {"items": items[:limit], "complete": not unavailable, "unavailable_nodes": unavailable}
+
+
+@app.post("/api/evidence/{evidence_id}/custody", status_code=201)
+def transfer_custody(evidence_id: str, city: str, data: CustodyTransfer, user=Depends(require_roles("admin", "investigator"))):
+    if city not in CITIES:
+        raise HTTPException(400, "Unknown city")
+    with connection(city) as conn:
+        evidence = conn.execute(
+            "select id, case_id, reference_code from evidence where id=%s for update",
+            (evidence_id,),
+        ).fetchone()
+        if not evidence:
+            raise HTTPException(404, "Evidence record not found")
+        latest = conn.execute(
+            """
+            select to_handler from evidence_custody_events
+            where evidence_id=%s order by created_at desc, id desc limit 1
+            """,
+            (evidence_id,),
+        ).fetchone()
+        if not latest:
+            raise HTTPException(409, "Custody history is missing; reconcile this record before transfer")
+        current_handler = latest["to_handler"]
+        if current_handler.casefold() == data.to_handler.strip().casefold():
+            raise HTTPException(409, "Evidence is already assigned to this handler")
+        event = conn.execute(
+            """
+            insert into evidence_custody_events
+                (evidence_id, from_handler, to_handler, action, notes, actor_id)
+            values (%s, %s, %s, 'transferred', %s, %s)
+            returning id, evidence_id, from_handler, to_handler, action, notes, created_at
+            """,
+            (evidence_id, current_handler, data.to_handler.strip(), data.notes, user["id"]),
+        ).fetchone()
+        log_event(conn, user, "evidence.custody_transferred", "evidence", evidence_id, evidence["reference_code"])
+    return {**event, "created_at": event["created_at"].isoformat(), "city": city}
+
 
 @app.post("/api/cases/{case_id}/notes",status_code=201)
 def add_note(case_id:str,city:str,data:NoteCreate,user=Depends(require_roles("admin","investigator"))):
