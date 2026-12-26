@@ -275,6 +275,10 @@ def create_case(data:CaseCreate,user=Depends(require_roles("admin","investigator
     with connection(data.city) as conn:
         row=conn.execute("""insert into cases(id,case_number,title,city,category,priority,summary,created_by) values(%s,%s,%s,%s,%s,%s,%s,%s) returning id,case_number,title,status,priority,category,created_at""",
             (cid,data.case_number,data.title,data.city,data.category,data.priority,data.summary,user["id"])).fetchone()
+        conn.execute(
+            "insert into case_registry(case_id,case_number,owner_city,registered_by) values(%s,%s,%s,%s)",
+            (cid, data.case_number, data.city, user["id"]),
+        )
         log_event(conn,user,"case.created","case",cid,data.case_number)
     return {**row,"city":data.city,"created_at":row["created_at"].isoformat()}
 
