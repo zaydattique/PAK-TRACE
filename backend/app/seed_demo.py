@@ -70,6 +70,16 @@ def seed() -> None:
                 (case_id, item["case_number"], item["title"], city, item["category"], item["priority"], item["summary"], admin["id"]),
             ).fetchone()
             case_id = case["id"]
+            conn.execute(
+                """
+                insert into case_registry(case_id,case_number,owner_city,registered_by)
+                values(%s,%s,%s,%s)
+                on conflict(case_id) do update
+                set case_number=excluded.case_number, owner_city=excluded.owner_city,
+                    registered_by=excluded.registered_by
+                """,
+                (case_id, item["case_number"], city, admin["id"]),
+            )
             person_name, relationship, person_details = item["person"]
             conn.execute(
                 """
