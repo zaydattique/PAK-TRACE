@@ -18,6 +18,8 @@ from app.main import (
     concurrency_demo,
     create_user,
     fdw_query,
+    prepared_transactions,
+    replication_state,
     recover_prepared,
     two_phase_commit,
     update_assignment_status,
@@ -226,3 +228,22 @@ def test_application_role_cannot_mutate_audit_or_custody_history():
             """
         ).fetchone()
     assert privileges == (True, False, False, True, False, False)
+
+
+def test_monitor_role_can_inspect_system_catalogs_without_write_privileges():
+    replication = replication_state(ADMIN)
+    prepared = prepared_transactions(ADMIN)
+    assert replication["complete"] is True
+    assert prepared["complete"] is True
+    with admin_db("lahore") as conn:
+        privileges = conn.execute(
+            """
+            select r.rolsuper, r.rolcreatedb, r.rolcreaterole, r.rolreplication,
+                   pg_has_role(r.oid, 'pg_monitor', 'member'),
+                   has_table_privilege(r.rolname,'reference_catalog','SELECT'),
+                   has_table_privilege(r.rolname,'reference_catalog','INSERT'),
+                   has_table_privilege(r.rolname,'distributed_records','SELECT')
+            from pg_roles r where r.rolname='paktrace_monitor'
+            """
+        ).fetchone()
+    assert privileges == (False, False, False, False, True, True, False, True)
