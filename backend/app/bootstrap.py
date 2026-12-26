@@ -45,6 +45,29 @@ def apply_migrations(city: str) -> None:
                     "insert into schema_migrations(version, checksum) values (%s, %s)",
                     (path.name, checksum),
                 )
+        from app.fdw import connection_parts
+        from psycopg import sql
+        app_user = connection_parts(settings.databases[city])["user"]
+        conn.execute(
+            sql.SQL("grant select, insert, update on all tables in schema public to {}").format(
+                sql.Identifier(app_user)
+            )
+        )
+        conn.execute(
+            sql.SQL("grant usage, select on all sequences in schema public to {}").format(
+                sql.Identifier(app_user)
+            )
+        )
+        conn.execute(
+            sql.SQL("alter default privileges in schema public grant select, insert, update on tables to {}").format(
+                sql.Identifier(app_user)
+            )
+        )
+        conn.execute(
+            sql.SQL("alter default privileges in schema public grant usage, select on sequences to {}").format(
+                sql.Identifier(app_user)
+            )
+        )
 
 
 def ensure_admin() -> None:
