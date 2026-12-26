@@ -37,7 +37,8 @@ PAK-TRACE is Dua Fatima's academic Advance Database Management project at DHA Su
 
 ## Current known implementation limits
 
-- The frontend now has live People and Evidence directory views backed by cross-node API routes. Their API responses include completeness and unavailable-node information; verify the UI displays partial results accurately.
+- The frontend now has live People and Evidence directories plus an administrator Database Lab for prepared transactions, recovery and replication catalog inspection. Global People/Evidence and database-inspection APIs expose unavailable-node metadata; verify partial results are never presented as complete.
+- An opt-in idempotent fictional seed script is available at backend/app/seed_demo.py. It requires PAKTRACE_SEED_DEMO=YES and must only target the three PAK-TRACE demo databases.
 - Evidence registration and transfer append to evidence_custody_events. Case detail exposes the custody timeline. The legacy custody_events table remains for migration compatibility and should be retired only after verified migration and compatibility review.
 - Prepared transactions now have a durable coordinator journal, a fixed utility-command allowlist, safe SQL literal quoting and coordinator-led recovery. PostgreSQL integration, process-crash and participant-outage tests are still required before presentation use.
 - The existing replication setup is only a Lahore-to-Karachi smoke test for the replication_demo table. It is not the final application replication design.
