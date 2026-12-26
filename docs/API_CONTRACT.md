@@ -7,7 +7,7 @@ This is the route inventory in the current implementation branch. It is a workin
 - API prefix: /api
 - Request and response bodies: JSON unless stated otherwise.
 - Protected routes use a Bearer JWT in the Authorization header.
-- Login returns an access token and a user summary.
+- Login returns an access token and a user summary. The token is bound to the city node where the account was verified; if that node is unavailable, authenticated requests return 503 rather than silently authenticating against a different node.
 - City identifiers are lowercase: lahore, karachi, islamabad.
 - Database writes must target the case's authoritative city node.
 - Errors currently use FastAPI HTTP error responses. Phase 2 should standardize a stable error envelope without exposing SQL, credentials or stack traces.
@@ -37,11 +37,14 @@ Health is a connectivity probe only. It does not currently prove replication, FD
 |---|---|---|---|
 | GET | /api/cases | Authenticated | List cases across all nodes or one selected city; optional q, status and limit filters |
 | POST | /api/cases | Admin, investigator | Create a case on its owning city node |
-| GET | /api/cases/{case_id}?city={city} | Authenticated | Return case, people, evidence, notes and recent events |
+| GET | /api/cases/{case_id}?city={city} | Authenticated | Return case, people, evidence, custody history, notes and recent events |
 | PATCH | /api/cases/{case_id}/status?city={city}&status={status} | Admin, investigator | Change case status |
 | POST | /api/cases/{case_id}/people?city={city} | Admin, investigator | Add a person record to a case |
 | POST | /api/cases/{case_id}/evidence?city={city} | Admin, investigator | Register evidence and its initial custody event |
 | POST | /api/cases/{case_id}/notes?city={city} | Admin, investigator | Add an investigation note |
+| GET | /api/people | Authenticated | Search people associations across city nodes; reports unavailable nodes |
+| GET | /api/evidence | Authenticated | Search evidence across city nodes and show current custody handler; reports unavailable nodes |
+| POST | /api/evidence/{evidence_id}/custody?city={city} | Admin, investigator | Append an evidence custody transfer; prior events are not overwritten |
 
 Case creation fields: title, case_number, city, category, priority and summary. Person fields: full_name, relationship, phone and details. Evidence fields: title, evidence_type, reference_code and description. Note fields: body.
 
@@ -53,7 +56,7 @@ Case creation fields: title, case_number, city, category, priority and summary. 
 | GET | /api/database/fragmentation | Authenticated | Return per-node counts for cases, case_people and evidence |
 | GET | /api/database/replication | Authenticated | Inspect PostgreSQL publications, subscriptions and subscription workers |
 
-The fragmentation route currently returns counts only. It is not yet a completeness, disjointness or reconstruction proof. Replication inspection is a raw catalog view and needs robust unavailable-node handling and interpretation in Phase 2.
+The fragmentation route currently returns counts only. It is not yet a completeness, disjointness or reconstruction proof. Replication inspection remains a raw catalog view and needs robust unavailable-node handling and interpretation.
 
 ## Distributed transaction laboratory
 
@@ -63,9 +66,9 @@ The fragmentation route currently returns counts only. It is not yet a completen
 | GET | /api/distributed/prepared | Admin | Inspect pg_prepared_xacts on each node |
 | POST | /api/distributed/recover?city={city}&gid={gid}&decision={commit\|rollback} | Admin | Attempt recovery of one prepared transaction |
 
-These endpoints are not approved for presentation until utility-statement handling, durable coordinator decisions, audit behaviour, participant failure handling and recovery tests are corrected. Do not call them against non-demo data.
+The implementation now records a durable coordinator decision before participant finalization. PREPARE/COMMIT/ROLLBACK PREPARED statements use a fixed command allowlist and safely quoted GIDs outside transaction blocks. Recovery is coordinator-led and cannot override a durable decision; an interrupted prepare may only be rolled back. This code has not yet been exercised against PostgreSQL, so it is not approved for presentation until integration and crash-recovery tests pass.
 
-## Required Phase 2 contract work
+## Remaining Phase 2 contract work
 
 1. Standardize response schemas and error codes.
 2. Add pagination cursors or bounded page/limit semantics to every collection.
