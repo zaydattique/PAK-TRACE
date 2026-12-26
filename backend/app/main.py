@@ -1261,17 +1261,50 @@ def verify_replication(user=Depends(require_roles("admin"))):
                     "missing_codes": sorted({row[0] for row in source} - {row[0] for row in snapshots[node]}),
                     "unexpected_codes": sorted({row[0] for row in snapshots[node]} - {row[0] for row in source}),
                 }
+    publisher_topology = topology.get("lahore", {})
+    publisher_ready = "paktrace_reference_pub" in publisher_topology.get("publications", [])
+    senders_ready = len(publisher_topology.get("senders", [])) >= 2
+    slots = {row["slot_name"]: row["active"] for row in publisher_topology.get("replication_slots", [])}
+    subscriber_checks = {}
+    for node in ("karachi", "islamabad"):
+        expected = f"paktrace_reference_{node}"
+        subscription = next(
+            (row for row in topology.get(node, {}).get("subscriptions", []) if row["name"] == expected),
+            None,
+        )
+        subscriber_checks[node] = {
+            "subscription_exists": subscription is not None,
+            "enabled": bool(subscription and subscription["enabled"]),
+            "apply_worker_active": bool(subscription and subscription["workers"] > 0),
+            "slot_active": bool(slots.get(expected)),
+        }
+    topology_ready = (
+        publisher_ready
+        and senders_ready
+        and all(
+            check["subscription_exists"] and check["enabled"]
+            and check["apply_worker_active"] and check["slot_active"]
+            for check in subscriber_checks.values()
+        )
+    )
+    data_matches = not unavailable and all(
+        item["matches_publisher"] for item in comparisons.values()
+    ) and len(comparisons) == 2
     return {
         "complete": not unavailable,
         "unavailable_nodes": unavailable,
         "publisher": "lahore",
         "publication": "paktrace_reference_pub",
         "comparisons": comparisons,
-        "synchronized": not unavailable and all(
-            item["matches_publisher"] for item in comparisons.values()
-        ) and len(comparisons) == 2,
+        "checks": {
+            "publisher_publication_exists": publisher_ready,
+            "two_wal_senders_active": senders_ready,
+            "subscriber_workers_and_slots_active": subscriber_checks,
+            "reference_rows_match": data_matches,
+        },
+        "synchronized": data_matches and topology_ready,
         "nodes": topology,
-        "scope_note": "Only the reference_catalog is replicated. Case, person, evidence and custody ownership remain local to their authoritative city node.",
+        "scope_note": "Only reference_catalog is replicated. Case, person, evidence, assignment and custody ownership remain local to their authoritative city node.",
     }
 
 
