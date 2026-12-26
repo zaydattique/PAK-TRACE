@@ -21,7 +21,7 @@ Each node owns its local records. The implementation configures postgres_fdw for
 
 PR #1 remains the active draft implementation on implementation/core. Phase 1 handover is complete. Phase 2 now includes checksum-verified migrations, restricted application roles, city-bound sessions, investigator/reviewer accounts, case/people/evidence/custody/assignment/note/audit workflows, global directories, postgres_fdw queries, Lahore-to-Karachi/Islamabad reference-catalog replication, case-registry fragmentation verification, MVCC/row-lock demonstrations and participant-journal 2PC recovery.
 
-Phase 2 is complete on commit 7c260b37499efe78604b08665bcca72760093aa8. GitHub Actions run 247 passed: 37 backend tests against three independent PostgreSQL 16 clusters and the frontend TypeScript/production build. The frontend lockfile is committed. VPS deployment, HTTPS and physical-device verification remain Phase 3.
+Phase 2 is complete on commit 73c319182f084fce4eb55217feb8c3a70e1afc80. GitHub Actions run 301 passed: 39 backend tests against three independent PostgreSQL 16 clusters and the frontend TypeScript/production build. Runtime monitoring uses a dedicated non-superuser login; bootstrap administrator credentials are excluded from the runtime service environment. The frontend lockfile is committed. VPS deployment, HTTPS and physical-device verification remain Phase 3.
 
 See docs/PHASE2_STATUS.md for the current implementation and verification state, and docs/PROJECT_HISTORY.md for verified changes.
 ## Documentation
