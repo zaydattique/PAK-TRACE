@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 
 from fastapi.testclient import TestClient
 
@@ -43,6 +43,9 @@ def test_fdw_endpoint_returns_source_attributed_rows_and_partial_state(monkeypat
 
         def __exit__(self, *_args):
             return False
+
+        def transaction(self):
+            return nullcontext()
 
         def execute(self, statement, params=()):
             query = str(statement)
