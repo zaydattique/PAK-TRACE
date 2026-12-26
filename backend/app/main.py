@@ -615,11 +615,30 @@ def recover_prepared(city: str, gid: str, decision: str, user=Depends(require_ro
 
 @app.get("/api/database/replication")
 def replication_state(user=Depends(current_user)):
-    output=[]
+    output = []
+    unavailable = []
     for node in CITIES:
-        with connection(node) as conn:
-            pubs=conn.execute("select pubname from pg_publication").fetchall()
-            subs=conn.execute("select subname,subenabled from pg_subscription").fetchall()
-            workers=conn.execute("select subname, received_lsn::text, latest_end_lsn::text, latest_end_time from pg_stat_subscription").fetchall()
-            output.append({"city":node,"publications":[x["pubname"] for x in pubs],"subscriptions":[x["subname"] for x in subs],"workers":[{**x,"latest_end_time":x["latest_end_time"].isoformat() if x["latest_end_time"] else None} for x in workers]})
-    return output
+        try:
+            with connection(node) as conn:
+                pubs = conn.execute("select pubname from pg_publication order by pubname").fetchall()
+                subs = conn.execute("select subname, subenabled from pg_subscription order by subname").fetchall()
+                workers = conn.execute(
+                    """
+                    select subname, received_lsn::text, latest_end_lsn::text, latest_end_time
+                    from pg_stat_subscription order by subname
+                    """
+                ).fetchall()
+                output.append({
+                    "city": node,
+                    "status": "online",
+                    "publications": [row["pubname"] for row in pubs],
+                    "subscriptions": [row["subname"] for row in subs],
+                    "workers": [
+                        {**row, "latest_end_time": row["latest_end_time"].isoformat() if row["latest_end_time"] else None}
+                        for row in workers
+                    ],
+                })
+        except Exception as exc:
+            unavailable.append(node)
+            output.append({"city": node, "status": "unavailable", "error": type(exc).__name__})
+    return {"nodes": output, "complete": not unavailable, "unavailable_nodes": unavailable}
