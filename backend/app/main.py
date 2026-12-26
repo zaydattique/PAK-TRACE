@@ -888,6 +888,8 @@ def recover_prepared(
     decision: str | None = None,
     user=Depends(require_roles("admin")),
 ):
+    import psycopg
+    from psycopg.rows import dict_row
     from psycopg.types.json import Jsonb
 
     if city not in CITIES:
@@ -968,7 +970,7 @@ def recover_prepared(
             continue
         participant_gid = f"{gid}_{node}"
         try:
-            with connection(node) as conn:
+            with psycopg.connect(settings.admin_databases[node], row_factory=dict_row) as conn:
                 prepared = conn.execute(
                     "select gid from pg_prepared_xacts where gid=%s and database=current_database()",
                     (participant_gid,),
