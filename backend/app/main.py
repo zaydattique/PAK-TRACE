@@ -480,6 +480,14 @@ def recover_prepared(city: str, gid: str, decision: str, user=Depends(require_ro
             raise HTTPException(404, "Transaction coordinator record not found")
         if journal["coordinator"] != city:
             raise HTTPException(400, "Use the transaction's coordinator city")
+        if journal["decision"] == "preparing":
+            if decision != "rollback":
+                raise HTTPException(409, "An interrupted prepare can only be recovered by rollback")
+            conn.execute(
+                "update distributed_transactions set decision='rollback', state='in_doubt', updated_at=now() where gid=%s",
+                (gid,),
+            )
+            journal["decision"] = "rollback"
         if journal["decision"] not in ("commit", "rollback"):
             raise HTTPException(409, "Transaction has no durable recovery decision")
         if decision != journal["decision"]:
