@@ -1,4 +1,7 @@
+import pytest
 from uuid import uuid4
+
+pytestmark = pytest.mark.integration
 
 import psycopg
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
