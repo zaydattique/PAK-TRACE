@@ -32,11 +32,11 @@ const labels:any={all_nodes_scanned:"All city nodes scanned",city_ownership_matc
 return <><div className="fragment-grid">{(data.nodes||[]).map((n:any)=><div key={n.city}><b>{n.city} · {n.status}</b><span>{n.counts?.cases??"—"} cases</span><span>{n.counts?.case_people??"—"} people</span><span>{n.counts?.evidence??"—"} evidence</span></div>)}</div><div className="verification-list">{Object.entries(data.checks||{}).map(([key,value])=><div key={key}><span>{labels[key]||key}</span><b className={"state "+(value?"ok":"bad")}><i/>{value?"Pass":"Not verified"}</b></div>)}</div><p className="scope-note">{data.scope_note}</p></>
 }
 function Audit({request,query}:any){
-const [data,setData]=useState<any[]>([]);
+const [payload,setPayload]=useState<any>({items:[],complete:true,unavailable_nodes:[]});
 const [problem,setProblem]=useState("");
-useEffect(()=>{request("/audit").then(setData).catch((e:any)=>setProblem(e.message))},[]);
-const rows=data.filter(r=>[r.actor_name,r.action,r.entity_id,r.detail,r.city].join(" ").toLowerCase().includes(query.toLowerCase()));
-return <>{problem&&<div className="error">{problem}</div>}<div className="panel table-panel"><div className="table-wrap"><table><thead><tr><th>TIME</th><th>ACTOR</th><th>ACTION</th><th>RECORD</th><th>CITY</th></tr></thead><tbody>{rows.map(r=><tr key={r.id}><td>{new Date(r.created_at).toLocaleString()}</td><td>{r.actor_name}</td><td><b>{r.action}</b><small>{r.detail}</small></td><td>{r.entity_id.slice(0,12)}</td><td>{r.city}</td></tr>)}{!problem&&!rows.length&&<tr><td colSpan={5} className="empty-cell">No activity recorded.</td></tr>}</tbody></table></div></div></>
+useEffect(()=>{request("/audit").then(setPayload).catch((e:any)=>setProblem(e.message))},[]);
+const rows=(payload.items||[]).filter((r:any)=>[r.actor_name,r.action,r.entity_id,r.detail,r.city].join(" ").toLowerCase().includes(query.toLowerCase()));
+return <>{!payload.complete&&<div className="error">Incomplete audit result. Unavailable: {(payload.unavailable_nodes||[]).join(", ")}.</div>}{problem&&<div className="error">{problem}</div>}<div className="panel table-panel"><div className="table-wrap"><table><thead><tr><th>TIME</th><th>ACTOR</th><th>ACTION</th><th>RECORD</th><th>CITY</th></tr></thead><tbody>{rows.map((r:any)=><tr key={r.id}><td>{new Date(r.created_at).toLocaleString()}</td><td>{r.actor_name}</td><td><b>{r.action}</b><small>{r.detail}</small></td><td>{r.entity_id.slice(0,12)}</td><td>{r.city}</td></tr>)}{!problem&&!rows.length&&<tr><td colSpan={5} className="empty-cell">No activity recorded.</td></tr>}</tbody></table></div></div></>
 }
 function DirectoryPage({page,request,onOpen}:any){
 const [payload,setPayload]=useState<any>({items:[],complete:true,unavailable_nodes:[]});
