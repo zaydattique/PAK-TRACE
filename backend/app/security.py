@@ -1,23 +1,25 @@
 from datetime import datetime, timedelta, timezone
 from jose import jwt, JWTError
-from passlib.context import CryptContext
+import bcrypt
 from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
 from .config import settings
 from .db import CITIES, connection
 
-pwd = CryptContext(schemes=["bcrypt"], deprecated="auto")
 oauth = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
 
 
 def hash_password(value: str) -> str:
-    return pwd.hash(value)
+    return bcrypt.hashpw(
+        value.encode("utf-8"),
+        bcrypt.gensalt(rounds=12),
+    ).decode("ascii")
 
 
 def verify_password(value: str, hashed: str) -> bool:
     try:
-        return pwd.verify(value, hashed)
-    except (ValueError, TypeError):
+        return bcrypt.checkpw(value.encode("utf-8"), hashed.encode("ascii"))
+    except (ValueError, TypeError, UnicodeError):
         return False
 
 
