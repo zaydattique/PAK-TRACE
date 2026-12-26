@@ -1,6 +1,8 @@
 import pytest
 from fastapi import HTTPException
 
+pytestmark = pytest.mark.integration
+
 from app.main import DistributedWrite, recover_prepared, two_phase_commit
 from app.db import connection
 from app.config import settings
