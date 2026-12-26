@@ -18,6 +18,7 @@ from app.main import (
     recover_prepared,
     two_phase_commit,
     update_assignment_status,
+    verify_fragmentation,
     verify_replication,
 )
 from app.security import hash_password
@@ -54,6 +55,10 @@ def test_bootstrapped_fdw_views_return_rows_from_all_city_databases():
         result = fdw_query("cases", None, f"PT-CI-{suffix}", 20, ADMIN)
         assert result["complete"] is True
         assert {row["source_node"] for row in result["items"]} == set(CITIES)
+        verification = verify_fragmentation(ADMIN)
+        assert verification["checks"]["registry_matches_case_fragments"] is True
+        assert verification["checks"]["fragments_are_disjoint"] is True
+        assert verification["checks"]["derived_records_have_local_parent"] is True
     finally:
         for city, case_id in case_ids.items():
             with connection(city) as conn:
