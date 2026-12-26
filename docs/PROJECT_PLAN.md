@@ -57,7 +57,7 @@ Deliver a complete repository-level specification so a new developer can continu
 
 **Phase 2 exit condition:** core workflows and distributed database demonstrations are implemented, automated tests pass, and all displayed system state comes from real database checks.
 
-**Status: COMPLETE.** Verified on commit bbe3b622a93495877beab1e7e401e241c5025e0d. GitHub Actions run 312 passed: 39 backend tests against three independent PostgreSQL 16 clusters, including FDW, logical replication, node outage/reconnection, MVCC, assignments, monitoring-role restrictions and prepared-transaction recovery; frontend TypeScript check and production build passed. Manual physical-device/browser review and VPS deployment remain Phase 3 work.
+**Status: COMPLETE.** Verified on commit ae53e34836b5479002eb12d631160517017562ae. GitHub Actions run 316 passed: 39 backend tests against three independent PostgreSQL 16 clusters, including FDW, logical replication, node outage/reconnection, MVCC, assignments, monitoring-role restrictions and prepared-transaction recovery; frontend TypeScript check and production build passed. Manual physical-device/browser review and VPS deployment remain Phase 3 work.
 
 ### Phase 3: Release, VPS deployment and academic presentation
 
