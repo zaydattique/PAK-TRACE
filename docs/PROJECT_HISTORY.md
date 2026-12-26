@@ -75,3 +75,10 @@ Do not edit historical entries to make old work appear more complete. Append a c
 - Not verified: frontend lockfile generation, database least-privilege role provisioning, final replication/FDW architecture, full fragmentation proofs and complete global API outage handling.
 - Host impact: none. No VPS commands were run; all PostgreSQL clusters, Nginx sites and unrelated applications were left untouched.
 - Code/documentation head before this history entry: 4420929f66b3ab22b99f8bfe1051e18a15dd2d20.
+
+### 2026-12-26 | Phase 2 database lab and workflow expansion
+
+- Changed: added deterministic opt-in fictional seed records for Lahore, Karachi and Islamabad; added administrator Database Lab UI for 2PC, prepared transaction inspection/recovery and replication catalog inspection; added durable transaction journal listing; added observed-row fragmentation ownership/disjointness/derived-parent checks with a documented completeness limitation; added per-node unavailable results for replication and prepared-transaction catalog inspection; added live custody history to case detail and global People/Evidence directories; prevented stale dashboard data and false empty audit states after request failures.
+- Verification: inspected the updated repository files and confirmed the branch still targets PR #1. No code execution or integration verification was available through the repository connector.
+- Not verified: pytest, frontend TypeScript/build, SQL migration execution, live seed run, real three-node 2PC failure/recovery, FDW, replication apply/lag, and browser/mobile flows.
+- Host impact: none. No VPS commands or database writes were performed.
