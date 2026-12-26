@@ -1,0 +1,59 @@
+# Project History
+
+Use this file as a factual engineering log. New entries must include the commit SHA and distinguish code changes from host observations. Never describe planned work as implemented.
+
+## Repository baseline
+
+- Repository: zaydattique/PAK-TRACE
+- Active delivery branch: implementation/core
+- Active pull request: #1, Build PAK-TRACE investigation application and responsive dashboard
+- Base branch: main
+- Initial main SHA recorded during PR inspection: 49fbf73e6c4660bde0f95c8d34ff3934db38c20e
+- Initial implementation head recorded during PR inspection: 4d69a97454800e4e2a48992a41ab44b8b245da9c
+- Initial implementation consisted of two commits and 22 added files. The PR was deliberately left as draft because tests and deployment were not complete.
+
+## Verified host observations recorded before this documentation update
+
+- Presentation host label: threezero-main, Ubuntu 24.04.4 LTS.
+- PostgreSQL 16 city clusters: paktrace1 on 5541, paktrace2 on 5542, paktrace3 on 5543. All were reported running and bound to loopback during the host audit.
+- A paktrace database was created in each cluster.
+- A Lahore-to-Karachi logical replication smoke test was run for a table named replication_demo. A test row was observed on the subscriber at that time.
+- The existing main PostgreSQL cluster on port 5432 is separate from the three city clusters.
+- Nginx and five unrelated production websites were already active. They must remain untouched.
+- Candidate application ports 18510 and 18511 were reported free during the earlier read-only audit. Recheck before use.
+- No PAK-TRACE application deployment or live public HTTPS verification was completed at that time.
+
+These are dated observations from the earlier environment audit, not live status guarantees. Re-run checks before relying on them.
+
+## Current implementation baseline
+
+At head 4d69a97454800e4e2a48992a41ab44b8b245da9c, the branch contains a FastAPI backend, a React/TypeScript frontend, an initial schema bootstrap, development/build scripts and deployment templates. Implemented route families are listed in API_CONTRACT.md.
+
+Known gaps at that baseline:
+
+- No automated test suite or CI result had been verified.
+- Frontend package versions used latest tags and were not locked to a reproducible dependency graph.
+- The database schema was bootstrapped by one script rather than versioned migrations.
+- Top-level People and Evidence screens were placeholders; record creation was nested inside case detail.
+- Evidence custody transfer and full chain-of-custody workflow were absent.
+- The first replication demonstration was a smoke test, not a complete replication architecture.
+- postgres_fdw configuration and verified global queries were not complete.
+- Fragmentation counts were not formal completeness/disjointness/reconstruction tests.
+- Prepared transaction SQL and recovery behaviour required correction and tests.
+- No VPS application deployment or multi-device browser verification had been completed.
+
+## Documentation completion entry
+
+Phase 1 documentation work is complete only when this entry is updated by the commit that adds AGENTS.md, FILE_MAP.md and API_CONTRACT.md and revises the plan/README to match the actual repository. Record the resulting commit SHA here after the commit is created.
+
+## Change log format
+
+### YYYY-MM-DD | Short change title
+
+- Commit: full SHA
+- Changed: exact files/features
+- Verification: commands/tests and outcomes
+- Not verified: remaining checks and reason
+- Host impact: none, or exact scoped changes
+
+Do not edit historical entries to make old work appear more complete. Append a correction with its date and evidence.
