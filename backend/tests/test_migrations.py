@@ -18,6 +18,7 @@ def test_schema_migrations_are_ordered_and_include_recovery_tables():
         "004_concurrency_lab.sql",
         "005_case_assignments.sql",
         "006_case_insensitive_account_email.sql",
+        "007_case_registry.sql",
     ]
     schema = migrations[0].read_text(encoding="utf-8")
     assert "distributed_transactions" in schema
@@ -54,3 +55,10 @@ def test_account_email_uniqueness_is_case_insensitive():
     migration = (ROOT / "migrations" / "006_case_insensitive_account_email.sql").read_text(encoding="utf-8")
     assert "unique index" in migration.lower()
     assert "lower(email)" in migration.lower()
+
+
+def test_case_registry_is_backfilled_as_an_independent_fragment_index():
+    migration = (ROOT / "migrations" / "007_case_registry.sql").read_text(encoding="utf-8")
+    assert "create table if not exists case_registry" in migration.lower()
+    assert "from cases" in migration.lower()
+    assert "on conflict(case_id) do update" in migration.lower()
