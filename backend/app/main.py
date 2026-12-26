@@ -928,7 +928,7 @@ def prepared_transactions(user=Depends(require_roles("admin"))):
     unavailable = []
     for node in CITIES:
         try:
-            with psycopg.connect(settings.admin_databases[node], row_factory=dict_row) as conn:
+            with psycopg.connect(settings.monitor_databases[node], row_factory=dict_row) as conn:
                 rows = conn.execute(
                     "select gid, prepared, owner, database from pg_prepared_xacts where database=current_database() order by prepared"
                 ).fetchall()
@@ -1031,7 +1031,7 @@ def recover_prepared(
             continue
         participant_gid = f"{gid}_{node}"
         try:
-            with psycopg.connect(settings.admin_databases[node], row_factory=dict_row) as conn:
+            with psycopg.connect(settings.monitor_databases[node], row_factory=dict_row) as conn:
                 prepared = conn.execute(
                     "select gid from pg_prepared_xacts where gid=%s and database=current_database()",
                     (participant_gid,),
@@ -1147,7 +1147,7 @@ def concurrency_demo(city: str, user=Depends(require_roles("admin"))):
                     pass
                 handle.close()
         try:
-            with psycopg.connect(settings.admin_databases[city]) as cleanup_conn:
+            with connection(city) as cleanup_conn:
                 cleanup_conn.execute("delete from concurrency_lab where id=%s", (probe_id,))
             probe_cleaned_up = True
         except Exception:
@@ -1264,7 +1264,7 @@ def verify_replication(user=Depends(require_roles("admin"))):
     topology = {}
     for node in CITIES:
         try:
-            with psycopg.connect(settings.admin_databases[node], row_factory=dict_row) as conn:
+            with psycopg.connect(settings.monitor_databases[node], row_factory=dict_row) as conn:
                 rows = conn.execute(
                     "select code, label, category, active from reference_catalog order by code"
                 ).fetchall()
@@ -1377,7 +1377,7 @@ def replication_state(user=Depends(require_roles("admin"))):
     unavailable = []
     for node in CITIES:
         try:
-            with psycopg.connect(settings.admin_databases[node], row_factory=dict_row) as conn:
+            with psycopg.connect(settings.monitor_databases[node], row_factory=dict_row) as conn:
                 pubs = conn.execute("select pubname from pg_publication order by pubname").fetchall()
                 subs = conn.execute("select subname, subenabled from pg_subscription order by subname").fetchall()
                 workers = conn.execute(
