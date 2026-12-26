@@ -63,7 +63,7 @@ Set the three DATABASE_URL_* values to the dedicated paktrace_app login. Set eac
 
 Run scripts/bootstrap.sh from the repository root. It first provisions the three restricted application logins, then applies checksum-verified migrations, configures read-only postgres_fdw schemas/global views, and configures the Lahore reference-catalog publication with Karachi and Islamabad subscribers. Bootstrap requires PostgreSQL 16 with wal_level=logical, at least two replication slots and WAL senders on Lahore, and max_prepared_transactions greater than zero on every node. It does not modify postgresql.conf or restart clusters automatically. If a setting is wrong, stop and schedule a controlled PostgreSQL configuration change separately.
 
-The application logins are provisioned without SUPERUSER, CREATEDB, CREATEROLE, REPLICATION or BYPASSRLS. Migration/FDW setup uses separate administrative URLs. The dedicated replication login is created on Lahore by bootstrap and receives SELECT on reference_catalog only.
+The application logins are provisioned without SUPERUSER, CREATEDB, CREATEROLE, REPLICATION or BYPASSRLS. Migration 007 creates and backfills the separate per-city case registry used by fragmentation completeness checks. Migration/FDW setup uses separate administrative URLs. The dedicated replication login is created on Lahore by bootstrap and receives SELECT on reference_catalog only.
 
 ## Fictional demonstration data
 
