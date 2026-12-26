@@ -1,5 +1,8 @@
 from uuid import uuid4
 
+import psycopg
+
+from app.config import settings
 from app.db import connection
 from app.main import verify_fragmentation
 
@@ -19,7 +22,8 @@ def test_case_registry_detects_a_case_fragment_missing_from_its_owner_node():
             "insert into case_registry(case_id,case_number,owner_city,registered_by) values(%s,%s,'lahore',1)",
             (case_id, case_number),
         )
-        conn.execute("delete from cases where id=%s", (case_id,))
+    with psycopg.connect(settings.admin_databases["lahore"]) as admin_conn:
+        admin_conn.execute("delete from cases where id=%s", (case_id,))
     try:
         result = verify_fragmentation({
             "id": 1,
@@ -31,5 +35,5 @@ def test_case_registry_detects_a_case_fragment_missing_from_its_owner_node():
         assert result["checks"]["registry_matches_case_fragments"] is False
         assert case_id in result["missing_from_fragments"]
     finally:
-        with connection("lahore") as conn:
-            conn.execute("delete from case_registry where case_id=%s", (case_id,))
+        with psycopg.connect(settings.admin_databases["lahore"]) as admin_conn:
+            admin_conn.execute("delete from case_registry where case_id=%s", (case_id,))
