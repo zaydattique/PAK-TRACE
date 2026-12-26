@@ -115,27 +115,71 @@ def me(user=Depends(current_user)):
 
 @app.get("/api/dashboard")
 def dashboard(user=Depends(current_user)):
-    totals={"cases":0,"open":0,"evidence":0,"people":0}
-    recent=[]
+    totals = {"cases": 0, "open": 0, "evidence": 0, "people": 0}
+    recent = []
+    unavailable = []
     for city in CITIES:
-        with connection(city) as conn:
-            c=conn.execute("select count(*) as total, count(*) filter (where status not in ('closed','archived')) as open from cases").fetchone()
-            totals["cases"]+=c["total"]; totals["open"]+=c["open"]
-            totals["evidence"]+=conn.execute("select count(*) as n from evidence").fetchone()["n"]
-            totals["people"]+=conn.execute("select count(*) as n from case_people").fetchone()["n"]
-            recent.extend([{**r,"city":city} for r in conn.execute("select id,case_number,title,status,priority,created_at from cases order by created_at desc limit 5").fetchall()])
-    recent.sort(key=lambda x:x["created_at"],reverse=True)
-    return {"totals":totals,"recent":[{**r,"created_at":r["created_at"].isoformat()} for r in recent[:8]],"user":user["name"]}
+        try:
+            with connection(city) as conn:
+                cases = conn.execute(
+                    "select count(*) as total, count(*) filter (where status not in ('closed','archived')) as open from cases"
+                ).fetchone()
+                totals["cases"] += cases["total"]
+                totals["open"] += cases["open"]
+                totals["evidence"] += conn.execute("select count(*) as n from evidence").fetchone()["n"]
+                totals["people"] += conn.execute("select count(*) as n from case_people").fetchone()["n"]
+                recent.extend([
+                    {**row, "city": city}
+                    for row in conn.execute(
+                        "select id,case_number,title,status,priority,created_at from cases order by created_at desc limit 5"
+                    ).fetchall()
+                ])
+        except Exception:
+            unavailable.append(city)
+    recent.sort(key=lambda row: row["created_at"], reverse=True)
+    return {
+        "totals": totals,
+        "recent": [{**row, "created_at": row["created_at"].isoformat()} for row in recent[:8]],
+        "user": user["name"],
+        "complete": not unavailable,
+        "unavailable_nodes": unavailable,
+    }
+
 
 @app.get("/api/cases")
-def list_cases(city: str|None=None, q: str="", status: str|None=None, limit:int=Query(100,ge=1,le=300), user=Depends(current_user)):
-    selected=[city] if city in CITIES else list(CITIES)
-    if city and city not in CITIES: raise HTTPException(400,"Unknown city")
-    rows=[]
+def list_cases(
+    city: str | None = None,
+    q: str = Query("", max_length=100),
+    status: str | None = None,
+    limit: int = Query(100, ge=1, le=300),
+    user=Depends(current_user),
+):
+    if city and city not in CITIES:
+        raise HTTPException(400, "Unknown city")
+    selected = [city] if city else list(CITIES)
+    rows = []
+    unavailable = []
     for node in selected:
-        with connection(node) as conn:
-            rows += [{**r,"city":node,"created_at":r["created_at"].isoformat()} for r in conn.execute("""select id,case_number,title,status,priority,category,created_at from cases where (%s='' or title ilike %s or case_number ilike %s) and (%s is null or status=%s) order by created_at desc limit %s""",(q,f"%{q}%",f"%{q}%",status,status,limit)).fetchall()]
-    return sorted(rows,key=lambda x:x["created_at"],reverse=True)[:limit]
+        try:
+            with connection(node) as conn:
+                rows += [
+                    {**row, "city": node, "created_at": row["created_at"].isoformat()}
+                    for row in conn.execute(
+                        """
+                        select id,case_number,title,status,priority,category,created_at
+                        from cases
+                        where (%s='' or title ilike %s or case_number ilike %s)
+                          and (%s is null or status=%s)
+                        order by created_at desc limit %s
+                        """,
+                        (q, f"%{q}%", f"%{q}%", status, status, limit),
+                    ).fetchall()
+                ]
+        except Exception:
+            unavailable.append(node)
+    rows.sort(key=lambda row: row["created_at"], reverse=True)
+    return {"items": rows[:limit], "complete": not unavailable, "unavailable_nodes": unavailable}
+
 
 @app.post("/api/cases",status_code=201)
 def create_case(data:CaseCreate,user=Depends(require_roles("admin","investigator"))):
