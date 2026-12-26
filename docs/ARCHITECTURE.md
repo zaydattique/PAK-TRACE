@@ -50,7 +50,7 @@ FastAPI provides authentication, request validation, authorization, business wor
 
 ### Database
 
-Each city node is an independent PostgreSQL 16 cluster and database. The current bootstrap script creates the initial schema. Versioned migrations and least-privilege database roles are required in Phase 2. Cross-node access is explicitly configured and restricted. Database writes must target the authoritative home node.
+Each city node is an independent PostgreSQL 16 cluster and database. The bootstrap runner applies ordered SQL migrations and stores SHA-256 checksums in schema_migrations. An applied migration cannot be silently edited. Least-privilege application and migration database roles remain to be configured and verified. Cross-node access is explicitly configured and restricted. Database writes must target the authoritative home node.
 
 ## Distributed database mechanisms
 
@@ -60,7 +60,7 @@ Each city node is an independent PostgreSQL 16 cluster and database. The current
 - **FDW:** remote tables are exposed through postgres_fdw for selected global read queries. Remote write routing must be explicit.
 - **Local autonomy:** a node can perform allowed operations on locally owned data when another node is unavailable. Cross-city operations must report partial/unavailable results accurately.
 - **Concurrency:** PostgreSQL MVCC and row-level locks provide real concurrent update behaviour. Conflicts are returned as explicit application outcomes.
-- **Two-phase commit:** the lab uses PostgreSQL PREPARE TRANSACTION, COMMIT PREPARED and ROLLBACK PREPARED. Prepared transactions are monitored and have a documented operator recovery procedure.
+- **Two-phase commit:** the lab uses PostgreSQL PREPARE TRANSACTION, COMMIT PREPARED and ROLLBACK PREPARED. Prepared transactions are recorded in a durable coordinator journal. The decision is committed before participants are finalized, and recovery is constrained by that decision. Crash-recovery behaviour still requires PostgreSQL integration tests.
 
 ## Consistency and failure model
 
