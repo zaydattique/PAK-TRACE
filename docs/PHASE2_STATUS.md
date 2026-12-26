@@ -4,8 +4,8 @@
 
 **Branch:** implementation/core  
 **Pull request:** #1 (open, draft, mergeable)  
-**Verified commit:** 7c260b37499efe78604b08665bcca72760093aa8  
-**CI run:** [Run #247](https://github.com/zaydattique/PAK-TRACE/actions/runs/51933270256)
+**Verified commit:** 73c319182f084fce4eb55217feb8c3a70e1afc80  
+**CI run:** [Run #301](https://github.com/zaydattique/PAK-TRACE/actions/runs/51934480587)
 
 ## Delivered
 
@@ -15,12 +15,15 @@
 - Backend role enforcement and matching role-aware navigation/actions in the frontend.
 - Case creation, status changes, local ownership, people records, evidence registration, notes, assignments and assignment completion/reopening.
 - Append-only evidence custody registration and transfer events, with row locking and a case-level custody timeline.
+- Append-only audit and custody history enforced by database privileges: the application login cannot UPDATE or DELETE those tables.
 - Global People and Evidence directories, case search, audit history and explicit partial/unavailable states.
 - Deterministic fictional demo data for all three city nodes.
 
 ### Distributed database
 - Ordered checksum-verified migrations 001–007 and a separate migration/admin connection.
-- Dedicated application logins provisioned without SUPERUSER, CREATEDB, CREATEROLE, REPLICATION or BYPASSRLS.
+- Dedicated application logins without SUPERUSER, CREATEDB, CREATEROLE, REPLICATION or BYPASSRLS.
+- Dedicated monitoring logins with pg_monitor membership and SELECT-only access to required application tables. Runtime API code does not use the bootstrap administrator credentials.
+- Separate bootstrap and runtime environment templates. Bootstrap admin and replication credentials are not required by the systemd runtime environment.
 - postgres_fdw foreign servers, user mappings for runtime and view-owner roles, foreign schemas, source-attributed global views and bounded per-source queries.
 - One-way logical replication of reference_catalog from Lahore to Karachi and Islamabad. The dedicated replication login has REPLICATION and SELECT on that table only.
 - Replication diagnostics inspect actual rows, publication, WAL senders, slots, subscription state and apply workers.
@@ -31,10 +34,10 @@
 
 ### Reproducibility and automated verification
 - Direct frontend/backend dependency versions are pinned; frontend/package-lock.json is committed.
-- CI provisions three independent PostgreSQL 16 city clusters, provisions least-privilege logins, applies all migrations, configures FDW and logical replication, then runs integration tests and frontend typecheck/build.
-- Backend result: **37 passed** on the verified commit.
+- CI provisions three independent PostgreSQL 16 city clusters, provisions least-privilege application and monitoring logins, applies all migrations, configures FDW and logical replication, then runs integration tests and frontend typecheck/build.
+- Backend result: **39 passed** against the three independent clusters (one non-blocking Starlette/AnyIO deprecation warning).
 - Frontend result: **TypeScript check and Vite production build passed**.
-- The test suite covers FDW source attribution, replication contents and worker/slot state, fragmentation registry detection, local operations during a city database outage, reconnection, 2PC commit and prepare-failure rollback, interrupted-prepare recovery, recovery after the original coordinator database becomes unavailable, MVCC/row locks, account provisioning and case assignments.
+- Tests cover FDW source attribution, replication contents and worker/slot state, fragmentation registry detection, local operations during a city database outage, reconnection, 2PC commit and prepare-failure rollback, interrupted-prepare recovery, recovery after the original coordinator database becomes unavailable, MVCC/row locks, account provisioning, assignments, monitoring privileges and append-only audit/custody privileges.
 
 ## Verification boundaries
 
