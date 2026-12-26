@@ -15,14 +15,15 @@ PAK-TRACE is an academic investigation-management application designed to demons
 | Node 2 | Karachi | 5542 |
 | Node 3 | Islamabad | 5543 |
 
-Each node owns its local records. The target design uses postgres_fdw for selected cross-city reads, logical replication for explicitly selected shared data, and PostgreSQL prepared transactions for distributed commit demonstrations. The application must display verified database state, not simulated status labels.
+Each node owns its local records. The implementation configures postgres_fdw for selected cross-city reads, one-way logical replication of the shared reference catalog from Lahore to Karachi and Islamabad, and PostgreSQL prepared transactions for distributed commit demonstrations. A separate per-city case_registry supports observed-fragment completeness checks. The application must display verified database state, not simulated status labels.
 
 ## Current status
 
-PR #1 is the active draft implementation. Phase 1 handover is complete and Phase 2 implementation is in progress on the same branch. The branch now includes checksum-verified SQL migrations, node-bound sessions, people/evidence directories, append-only custody transfers, a durable decision journal and recovery controls for prepared transactions, a database lab, observed-fragment verification and opt-in fictional demo data. These changes have not yet been executed against the VPS databases or verified by a local test/build run. FDW, final replication topology, an independent completeness registry, remaining workflows and release verification are still outstanding.
+PR #1 remains the active draft implementation on implementation/core. Phase 1 handover is complete. Phase 2 now includes checksum-verified migrations, restricted application roles, city-bound sessions, investigator/reviewer accounts, case/people/evidence/custody/assignment/note/audit workflows, global directories, postgres_fdw queries, Lahore-to-Karachi/Islamabad reference-catalog replication, case-registry fragmentation verification, MVCC/row-lock demonstrations and participant-journal 2PC recovery.
 
-The host already has three PostgreSQL 16 city clusters and a Lahore-to-Karachi logical replication smoke test was previously observed. This does not establish that the complete distributed design is implemented or currently healthy. See docs/PROJECT_HISTORY.md and docs/OPERATIONS.md.
+A three-independent-cluster GitHub Actions workflow now provisions the test databases, configures FDW/replication, runs backend integration tests and builds the frontend. The latest workflow result must be checked before claiming Phase 2 complete. The frontend lockfile is committed. No VPS deployment or live HTTPS/device verification has been performed.
 
+See docs/PHASE2_STATUS.md for the current implementation and verification state, and docs/PROJECT_HISTORY.md for verified changes.
 ## Documentation
 
 - [Project plan](docs/PROJECT_PLAN.md)
