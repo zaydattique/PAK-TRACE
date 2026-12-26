@@ -178,6 +178,10 @@ def test_user_provisioning_and_case_assignment_workflows():
                 """,
                 (case_id, f"PT-ASSIGN-{suffix}"),
             )
+            conn.execute(
+                "insert into case_registry(case_id,case_number,owner_city,registered_by) values(%s,%s,'lahore',1)",
+                (case_id, f"PT-ASSIGN-{suffix}"),
+            )
         assignment = assign_case(
             case_id,
             "lahore",
